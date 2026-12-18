@@ -4100,3 +4100,154 @@ await db.events.deleteOne({ _id: id });
 
 replay attacks, nonce and timestamp
 RateLimiter
+
+---
+# SSO (Single Sign-On)
+
+- là cơ chế xác thực cho phép người dùng đăng nhập một lần vào một hệ thống định danh (Identity Provider), sau đó truy cập nhiều ứng dụng và dịch vụ khác nhau mà không cần đăng nhập lại từng ứng dụng.
+
+Ví dụ, trong một công ty có các hệ thống:
+
+- Jira: Quản lý công việc.
+- GitLab: Quản lý source code.
+- Grafana: Monitoring.
+- Jenkins: CI/CD.
+- Kubernetes Dashboard: Quản lý Kubernetes.
+- AWS Console: Quản lý Cloud Infrastructure.
+
+--> Nếu không có SSO, mỗi ứng dụng có thể yêu cầu một tài khoản và mật khẩu riêng. Nếu có SSO, người dùng chỉ cần đăng nhập một lần thông qua một hệ thống trung tâm, sau đó có thể truy cập các ứng dụng được cấp quyền.
+
+**Điểm quan trọng**: SSO không có nghĩa là tất cả ứng dụng sử dụng chung một mật khẩu. Thay vào đó, các ứng dụng tin tưởng một hệ thống xác thực trung tâm.
+
+**Các thành phần cốt lõi trong SSO**
+
+1. **Identity Provider (IdP)**: IdP là hệ thống chịu trách nhiệm xác thực danh tính người dùng. Nhiệm vụ chính:
+
+- Quản lý danh tính người dùng.
+- Xác thực username/password.
+- Hỗ trợ MFA (Multi-Factor Authentication).
+- Quản lý session đăng nhập.
+- Phát hành token hoặc assertion để chứng minh người dùng đã được xác thực.
+- Cung cấp thông tin về người dùng cho các ứng dụng.
+
+Một số IdP phổ biến: Keycloak, Microsoft Entra ID, Okta, Google Cloud Identity
+
+2. **Service Provider (SP) / Relying Party (RP)**: Đây là ứng dụng hoặc dịch vụ mà người dùng muốn truy cập.
+
+Ví dụ:
+- GitLab.
+- Grafana.
+- Jenkins.
+- AWS Console.
+- Internal Developer Portal.
+
+Ứng dụng không nhất thiết phải tự xác thực mật khẩu. Nó có thể chuyển việc xác thực sang IdP.
+
+3. **User / Principal**: Là người dùng muốn truy cập hệ thống.
+
+Ví dụ:
+
+```
+Username: vuong@company.com
+Email: vuong@company.com
+Groups:
+  - platform-engineering
+  - devops
+```
+
+4. **Identity và Authentication**
+
+Hai khái niệm này cần phân biệt:
+
+- **Identity:** Người dùng là ai?
+- **Authentication (AuthN):** Làm thế nào để chứng minh người dùng đó đúng là người mà họ khai báo?
+
+5. **Authorization (AuthZ)**
+
+Sau khi xác thực thành công, hệ thống cần xác định người dùng được phép làm gì.
+
+Ví dụ:
+
+|Người dùng|GitLab|Grafana|
+|---|---|---|
+|Developer|Developer|Viewer|
+|DevOps|Maintainer|Editor|
+|Admin|Owner|Admin|
+
+**Lưu ý quan trọng:** SSO giải quyết chủ yếu bài toán Authentication. Authorization vẫn cần được quản lý thông qua ứng dụng, IdP hoặc hệ thống IAM tích hợp.
+
+**Luồng đăng nhập SSO tổng quan**:
+
+**Quy trình**
+
+1. **User truy cập GitLab**
+    
+    Browser gửi request đến GitLab.
+    
+2. **GitLab kiểm tra session**
+    
+    GitLab chưa tìm thấy session hợp lệ nên yêu cầu xác thực.
+    
+3. **Redirect đến Keycloak**
+    
+    GitLab chuyển browser đến trang đăng nhập của Keycloak.
+    
+4. **Keycloak xác thực User**
+    
+    User nhập username/password và hoàn thành MFA nếu được yêu cầu.
+    
+5. **Keycloak cấp Authorization Code**
+    
+    Keycloak chuyển browser trở lại GitLab thông qua callback URL.
+    
+6. **GitLab trao đổi Authorization Code**
+    
+    Backend GitLab gửi code đến Keycloak Token Endpoint để nhận các token.
+    
+7. **GitLab xác minh danh tính**
+    
+    GitLab xác minh ID Token, kiểm tra thông tin người dùng và tạo session riêng.
+    
+8. **User truy cập Grafana**
+    
+    Grafana cũng chuyển browser đến Keycloak. Keycloak nhận ra browser đã có session đăng nhập nên thường không yêu cầu nhập lại mật khẩu.
+
+---
+# OIDC
+
+**OIDC (OpenID Connect)** là một giao thức xác thực danh tính (Authentication Protocol), được xây dựng trên nền tảng OAuth 2.0.
+
+OIDC cho phép ứng dụng xác minh người dùng là ai mà không cần tự quản lý username/password.
+
+**OIDC khác OAuth 2.0 như thế nào?**
+
+Đây là điểm thường bị nhầm lẫn nhất.
+
+|Tiêu chí|OAuth 2.0|OIDC|
+|---|---|---|
+|Mục đích|Authorization|Authentication|
+|Xác định user là ai|Không định nghĩa chuẩn|Có|
+|ID Token|Không|Có|
+|Access Token|Có|Có|
+|Xây dựng trên|-|OAuth 2.0|
+
+Ví dụ:
+
+- OAuth 2.0: Cho phép ứng dụng truy cập Google Drive của bạn.
+- OIDC: Cho phép ứng dụng xác minh bạn là ai thông qua tài khoản Google.
+
+**Những thuật ngữ cần nhớ**
+
+- **Authorization Endpoint:** Nơi browser chuyển đến để bắt đầu đăng nhập.
+    
+- **Token Endpoint:** Nơi Client trao đổi Authorization Code lấy token.
+    
+- **UserInfo Endpoint:** API lấy thông tin người dùng.
+    
+- **JWKS Endpoint:** Cung cấp public keys để xác minh chữ ký JWT.
+    
+- **Issuer:** Định danh hệ thống phát hành token.
+    
+- **Client ID:** Định danh ứng dụng đăng ký với IdP.
+    
+- **Redirect URI:** Địa chỉ ứng dụng nhận kết quả xác thực.

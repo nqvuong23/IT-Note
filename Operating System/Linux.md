@@ -46,10 +46,10 @@ Thực chất, khi nói “Linux”, người ta có thể đang nói đến:
 	- `sh`: lâu đời nhất trong UNIX, rất đơn giản, ít tính năng chủ yếu thường được dùng cho các script khởi động hệ thống cơ bản hoặc môi trường nhúng (như Alpine Linux) nơi tính ổn định POSIX được ưu tiên.
 	- `bash`: là một loại shell mặc định phổ biến nhất trong các hệ điều hành giống Unix (Linux, macOS) và Windows (qua Git Bash). Được ưa chuộng nhất cho các tác vụ tự động hóa, script khởi động hệ thống và quản lý server vì nó nhất quán giữa các môi trường.
 	- `zsh`: là shell rất mạnh cho interactive usage, autocomplete thông minh, plugin system, theme đẹp. Thường không được dùng trong production script vì nó không có sẵn mặc định trên mọi hệ thống.
-- **Interactive shell:** là shell mà người dùng tương tác trực tiếp.
+- **Interactive shell:** là shell mà người dùng tương tác trực tiếp bằng cách nhập lệnh.
 - **Non-interactive shell:** là shell chạy các script `./script.sh`.
-- **Login Shell:** là shell được khởi tạo khi user login vào hệ thống, ví dụ: ssh tới server, login vào Linux console, `su - user`, Chạy lệnh ép kiểu: `bash --login`. Login shell sẽ load các file: `/etc/profile`, `~/.bash_profile`, `~/.bash_login`, `~/.profile`. Các file này thường dùng để: set PATH, set environment variables, setup environment. Mục đích: Thiết lập môi trường làm việc từ đầu (base environment) cho toàn bộ phiên đăng nhập.
-- **Non-login shell:** là Shell được sinh ra **bên trong một phiên đã đăng nhập sẵn**, kế thừa môi trường từ shell cha. Shell được tạo khi đang trong hệ thống, mở từ một shell khác. Ví dụ: Mở một cửa sổ Terminal mới trên giao diện GUI (GNOME, KDE...), gõ trực tiếp `bash` hoặc `zsh` từ một terminal đang chạy, `su user`, Shell thực thi script nền (non-interactive): `./script.sh`. Non-login shell sẽ load `~/.bashrc`, file này thường chứa: alias, function, prompt. Mục đích: Kế thừa các biến môi trường có sẵn và áp dụng các cấu hình riêng cho shell tương tác (alias, prompt, hàm tiện ích).
+- **Login Shell:** là shell được khởi tạo khi user login vào hệ thống, ví dụ: ssh tới server, login vào Linux console, `su - user`, Chạy lệnh ép kiểu: `bash --login` hoặc `zsh -l`. Login shell sẽ load các file theo thứ tự ưu tiên giảm dần sau: `/etc/profile`, `~/.bash_profile`, `~/.bash_login`, `~/.profile`. Các file này thường dùng để: set PATH, set environment variables, setup environment. Mục đích: Thiết lập môi trường làm việc từ đầu (base environment) cho toàn bộ phiên đăng nhập.
+- **Non-login shell:** là Shell được sinh ra **bên trong một phiên đã đăng nhập sẵn**, kế thừa môi trường từ shell cha. Shell được tạo khi đang trong hệ thống, mở từ một shell khác. Ví dụ: Mở một cửa sổ Terminal mới trên giao diện GUI (GNOME, KDE...), gõ trực tiếp `bash` hoặc `zsh` từ một terminal đang chạy, `su user` (chỉ đổi UID, không đổi env), Shell thực thi script nền (non-interactive): `./script.sh`. Non-login shell sẽ load `~/.bashrc`, file này thường chứa: alias, function, prompt. Mục đích: Kế thừa các biến môi trường có sẵn và áp dụng các cấu hình riêng cho shell tương tác (alias, prompt, hàm tiện ích).
 
 **Kiểm tra login shell hay non-login shell**:
 
@@ -435,9 +435,6 @@ Ví dụ:
 
 **`/home` – Thư mục người dùng**: Mỗi user có 1 thư mục riêng
 
-- `~/.bash_profile` (ưu tiên số 1), `~/.bash_login` (ưu tiên số 2), `~/.profile` (ưu tiên số 3): Nơi thiết lập biến môi trường và các cấu hình cá nhân cho người dùng hiện tại. Được gọi tùy vào mức độ ưu tiên (mỗi lần chỉ gọi 1 file, nếu file kia ko được thì qua file khác). Dùng khi đăng nhập vào hệ thống (ví dụ qua SSH hoặc gõ username/password ở màn hình đen TTY).
-- `~/.bashrc`: Dùng khi khởi động một Interactive Non-login Shell. Chứa định nghĩa Alias (Tên viết tắt), tùy chỉnh dấu nhắc lệnh (Prompt - PS1), thiết lập biến môi trường cục bộ.
-
 **`/root` – Home của user root**
 
 **`/var` – Dữ liệu thay đổi liên tục**: Chứa dữ liệu được ghi liên tục trong quá trình chạy
@@ -503,6 +500,48 @@ Ví dụ:
 - **Là tmpfs (bộ nhớ tạm)**: `/run` thường được mount như một filesystem kiểu `tmpfs`, nghĩa là nó nằm trong RAM chứ không ghi xuống ổ đĩa. Vì vậy dữ liệu trong `/run` sẽ **mất hết khi khởi động lại máy**.
 - **Được tạo mới mỗi lần boot**: Ngay từ giai đoạn đầu của quá trình khởi động, hệ thống sẽ tạo lại `/run` từ đầu (trống rỗng), sau đó các tiến trình sẽ ghi dữ liệu vào đó khi chúng khởi chạy.
 - Thông thường khi 1 service đang running `systemctl is-active [service] = active` thì nó tự tạo thư mục `/run/[service]/...`. Nhưng khi chạy `systemctl stop/disable [service]` thì service dừng hoạt động và **tự động dọn dẹp (xóa bỏ) các file trạng thái của nó trong `/run`**.
+
+**Các file cấu hình liên quan của Bash và Zsh**:
+
+- Bash:
+
+| File               | Phạm vi       | Thời điểm được đọc                                      | Mục đích                                   |
+| ------------------ | ------------- | ------------------------------------------------------- | ------------------------------------------ |
+| `/etc/profile`     | System-wide   | Khi login shell khởi động                               | Cấu hình môi trường chung cho tất cả users |
+| `~/.bash_profile`  | User-specific | Khi login shell khởi động                               | Cấu hình Bash login shell                  |
+| `~/.bash_login`    | User-specific | Khi login shell khởi động, nếu không có `.bash_profile` | File thay thế `.bash_profile`              |
+| `~/.profile`       | User-specific | Khi login shell khởi động, nếu không có hai file trên   | Cấu hình môi trường login shell            |
+| `~/.bashrc`        | User-specific | Khi interactive non-login shell khởi động               | Alias, function, prompt, shell options     |
+| `~/.bash_logout`   | User-specific | Khi login shell kết thúc                                | Thực hiện các thao tác cleanup             |
+| `/etc/bash.bashrc` | System-wide   | Khi interactive Bash khởi động (trên các distro hỗ trợ) | Cấu hình chung cho interactive Bash        |
+
+- `~/.bash_profile` (ưu tiên số 1), `~/.bash_login` (ưu tiên số 2), `~/.profile` (ưu tiên số 3): Nơi thiết lập biến môi trường và các cấu hình cá nhân cho người dùng hiện tại. Được gọi tùy vào mức độ ưu tiên (mỗi lần chỉ gọi 1 file, nếu file kia ko được thì qua file khác). Dùng khi đăng nhập vào hệ thống (ví dụ qua SSH hoặc gõ username/password ở màn hình đen TTY).
+- `~/.bashrc`: Dùng khi khởi động một Interactive Non-login Shell. Chứa định nghĩa Alias (Tên viết tắt), tùy chỉnh dấu nhắc lệnh (Prompt - PS1), thiết lập biến môi trường cục bộ.
+- Một thực tế phổ biến là trong `~/.bash_profile` có đoạn:
+
+```bash
+if [ -f ~/.bashrc ]; then
+    source ~/.bashrc
+fi
+```
+-> Mục đích: khi login shell khởi động, nó cũng nạp các cấu hình interactive được đặt trong `.bashrc` (dù file này dùng cho non-login interactive).
+
+- Zsh
+
+|File|Phạm vi|Thời điểm được đọc|Mục đích|
+|---|---|---|---|
+|`/etc/zshenv`|System-wide|Mọi lần khởi động Zsh|Environment variables cơ bản|
+|`~/.zshenv`|User-specific|Mọi lần khởi động Zsh|Environment variables của user|
+|`/etc/zprofile`|System-wide|Khi login shell khởi động|Cấu hình login shell|
+|`~/.zprofile`|User-specific|Khi login shell khởi động|Environment variables, PATH|
+|`/etc/zshrc`|System-wide|Khi interactive shell khởi động|Cấu hình interactive shell|
+|`~/.zshrc`|User-specific|Khi interactive shell khởi động|Alias, function, prompt, plugin|
+|`/etc/zlogin`|System-wide|Khi login shell khởi động|Các tác vụ sau khi cấu hình login|
+|`~/.zlogin`|User-specific|Khi login shell khởi động|Các tác vụ sau khi cấu hình login|
+|`/etc/zlogout`|System-wide|Khi login shell kết thúc|Cleanup|
+|`~/.zlogout`|User-specific|Khi login shell kết thúc|Cleanup của user|
+
+Zsh có hệ thống file cấu hình phân chia rõ ràng hơn Bash. Đặc biệt, `.zshenv` được đọc trong mọi trường hợp, kể cả khi chạy script Zsh không tương tác.
 
 ---
 # Làm việc với file & thư mục
@@ -1077,6 +1116,112 @@ Ctrl + w + h/j/k/l -> Di chuyển giữa window
 ma           -> Đánh dấu vị trí a
 'a           -> Nhảy đến vị trí a
 ```
+
+`tmux`: **(Terminal Multiplexer)** là một công cụ cho phép bạn quản lý nhiều terminal session bên trong một terminal duy nhất.
+
+`tmux` có 3 khái niệm quan trọng:
+- **Session**: Một phiên làm việc độc lập, chứa nhiều windows.
+- **Window:** Tương tự một tab terminal. Một session có thể chứa nhiều windows.
+- **Pane**: Một vùng terminal được chia nhỏ bên trong window. Mỗi pane có shell và tiến trình riêng.
+
+![[Pasted image 20261218100617.png]]
+
+Ví dụ:
+
+```
+Session: platform-engineering
+│
+├── Window 1: Kubernetes
+│   ├── Pane 1: kubectl get pods -w
+│   └── Pane 2: kubectl logs -f
+│
+├── Window 2: Infrastructure
+│   ├── Pane 1: terraform apply
+│   └── Pane 2: terraform plan
+│
+└── Window 3: Monitoring
+    └── Pane 1: htop
+```
+
+- **Quản lý Session**:
+
+| Lệnh                          | Chức năng                                        |
+| ----------------------------- | ------------------------------------------------ |
+| `tmux`                        | Tạo session mới                                  |
+| `tmux new`                    | Tạo session mới                                  |
+| `tmux new -s devops`          | Tạo session tên `devops`                         |
+| `tmux ls`                     | Liệt kê các session                              |
+| `tmux attach`                 | Attach vào session gần nhất hoặc session phù hợp |
+| `tmux attach -t devops`       | Attach vào session `devops`                      |
+| `tmux detach`                 | Detach session hiện tại                          |
+| `tmux kill-session -t devops` | Xóa session `devops`                             |
+| `tmux kill-server`            | Dừng tmux server và tất cả sessions              |
+
+- **Quản lý Window**:
+
+| Lệnh              | Chức năng                    |
+| ----------------- | ---------------------------- |
+| `Ctrl + b`, `c`   | Tạo window mới               |
+| `Ctrl + b`, `n`   | Chuyển sang window tiếp theo |
+| `Ctrl + b`, `p`   | Chuyển về window trước       |
+| `Ctrl + b`, `0-9` | Chuyển đến window theo số    |
+| `Ctrl + b`, `,`   | Đổi tên window               |
+| `Ctrl + b`, `&`   | Đóng window hiện tại         |
+| `Ctrl + b`, `w`   | Hiển thị danh sách windows   |
+
+- **Quản lý Pane**
+
+| Lệnh                | Chức năng                      |
+| ------------------- | ------------------------------ |
+| `Ctrl + b`, `%`     | Chia dọc (vertical split)      |
+| `Ctrl + b`, `"`     | Chia ngang (horizontal split)  |
+| `Ctrl + b`, mũi tên | Di chuyển giữa các panes       |
+| `Ctrl + b`, `o`     | Chuyển pane tiếp theo          |
+| `Ctrl + b`, `x`     | Đóng pane hiện tại             |
+| `Ctrl + b`, `z`     | Phóng to/thu nhỏ pane hiện tại |
+| `Ctrl + b`, `q`     | Hiển thị số thứ tự pane        |
+| `Ctrl + b`, `Space` | Chuyển layout pane             |
+
+**Scroll nội dung terminal**: 
+
+```
+Ctrl + b
+[
+```
+-> Đây là chế độ **Copy Mode**.
+
+Trong chế độ này:
+
+| Phím                    | Chức năng           |
+| ----------------------- | ------------------- |
+| `↑` / `↓`               | Di chuyển lên xuống |
+| `Page Up` / `Page Down` | Cuộn theo trang     |
+| `g`                     | Về đầu buffer       |
+| `G`                     | Xuống cuối buffer   |
+| `q`                     | Thoát Copy Mode     |
+
+**Copy và Paste**
+
+Trong Copy Mode:
+
+1. Nhấn `Ctrl + b`, sau đó `[`.
+    
+2. Di chuyển đến vị trí muốn copy.
+    
+3. Nhấn `Space` để bắt đầu chọn.
+    
+4. Di chuyển đến cuối đoạn văn bản.
+    
+5. Nhấn `Enter` để copy vào tmux buffer.
+
+Để paste:
+
+```
+Ctrl + b
+]
+```
+
+**Lưu ý:** `tmux` buffer không nhất thiết đồng bộ với clipboard của macOS. Nếu muốn copy trực tiếp vào clipboard hệ điều hành, bạn cần cấu hình thêm.
 
 ---
 # Tìm kiếm nâng cao
