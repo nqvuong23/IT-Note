@@ -2267,6 +2267,7 @@ Cách định tuyến này hữu ích khi muốn phân phối tải đơn giản
 **Public Network:**
 - Đây là vùng mạng có kết nối với Internet.
 - Các dịch vụ AWS (S3, API Gateway, CloudFront) trong vùng này có public endpoint và DNS, **có thể truy cập từ Internet**. Lưu ý rằng, mặc dù gọi là “_public_”, nhưng chỉ các danh tính được cấp quyền mới có thể truy cập các dịch vụ AWS đó.
+- 2 điều kiện: bật **"Auto-assign public IPv4 address = Yes"** + route tới internet gateway
 
 **Private Network**:
 - Đây là vùng mạng chính thường được sử dụng trong AWS, bao gồm một hoặc nhiều mạng nội bộ ảo của AWS, gọi là VPC (Virtual Private Cloud).
@@ -2327,6 +2328,7 @@ Cách định tuyến này hữu ích khi muốn phân phối tải đơn giản
 - Khi sử dụng NAT Gateway, các tài nguyên trong private subnet dùng public IP (của NAT Gateway), sau đó kết nối Internet qua Internet Gateway
 - NAT Gateway được đặt trong public subnet, có địa chỉ IPv4 tĩnh (AWS gọi là Elastic IP), có khả năng phục hồi AZ Resilience. Nếu cần Region Resilience, ta cần đặt một NAT Gateway trong mỗi AZ của Region.
 - Quan trọng: NAT Gateway chỉ cho phép kết nối xuất phát từ trong private subnet ra ngoài internet, từ bên ngoài internet không thể truy cập vào private subnet thông qua NAT Gateway.
+- Không dùng cho public subnet: vì public subnet thường có property "Auto-assign public IPv4 address = Yes" + route tới internet gateway --> ec2 instance trong public subnet có thể kết nối internet mà không cần nat gateway.
 
 **Stateless Firewall:**
 - Xử lý từng gói tin độc lập, control network in/out, nó sẽ coi request và response của cùng 1 kết nối là không liên quan gì đến nhau.

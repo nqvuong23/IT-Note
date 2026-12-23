@@ -2923,18 +2923,18 @@ ssh ubuntu@34.125.23.45
 ssh -p 2222 root@myserver.com
 ```
 
-| Option                        | Ý nghĩa                                                          |
-| ----------------------------- | ---------------------------------------------------------------- |
-| `-p`                          | Chỉ định port                                                    |
-| `-i`                          | Chỉ định path của private key                                    |
-| `-v`                          | Hiển thị log debug                                               |
-| `-X`                          | Forward giao diện đồ họa (GUI)                                   |
-| `-L`                          | Local port forwarding                                            |
-| `-R`                          | Remote port forwarding                                           |
-| `-N`                          | Không mở shell (dùng cho tunnel)                                 |
-| `-C`                          | Dùng compression                                                 |
-| `-T`                          | Không tạo pseudo-terminal                                        |
-| `-o StrictHostKeyChecking=no` | Bỏ qua việc hỏi "yes/no" và tự động chấp nhận key của server lạ. |
+| Option                        | Ý nghĩa                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------- |
+| `-p`                          | Chỉ định port                                                                           |
+| `-i`                          | Chỉ định path của private key                                                           |
+| `-v`                          | Hiển thị log debug                                                                      |
+| `-X`                          | Forward giao diện đồ họa (GUI)                                                          |
+| `-L`                          | Local port forwarding                                                                   |
+| `-R`                          | Remote port forwarding                                                                  |
+| `-N`                          | Không mở shell (dùng cho tunnel)                                                        |
+| `-C`                          | Dùng compression                                                                        |
+| `-T`                          | Không tạo pseudo-terminal -> Kiểm tra SSH authentication với server có thành công không |
+| `-o StrictHostKeyChecking=no` | Bỏ qua việc hỏi "yes/no" và tự động chấp nhận key của server lạ.                        |
 
 2. **Tạo cặp public và private key ở máy người dùng:**
 
