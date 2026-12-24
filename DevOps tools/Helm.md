@@ -22,7 +22,7 @@ mychart/
 
 - `_helpers.tpl`: file chứa **các template helper (hàm dùng lại)** trong Helm, viết bằng Go Template, dùng để tạo biến dùng chung, tạo **logic reusable**, tránh lặp code trong nhiều file YAML (giống như 1 function)
 
-**Template:** Thay vì harde code value vào file YAML, Helm sử dụng ngôn ngữ **Go Templates**: Trong thư mục templates, các giá trị trong file YAML sẽ được định dạng như `{{ .Values.replicaCount }}`, khi thực hiện lệnh `helm install` Helm sẽ lấy giá trị từ file `values.yaml` và inject vào các vị trí tương ứng trong Template.
+**Template:** Thay vì hard code value vào file YAML, Helm sử dụng ngôn ngữ **Go Templates**: Trong thư mục templates, các giá trị trong file YAML sẽ được định dạng như `{{ .Values.replicaCount }}`, khi thực hiện lệnh `helm install` Helm sẽ lấy giá trị từ file `values.yaml` và inject vào các vị trí tương ứng trong Template.
 
 **Release:** Là 1 instance được tạo ra sau khi deploy 1 chart lên k8s cluster. Cùng một Chart, ta có thể cài đặt nhiều lần trên cùng một cluster, mỗi lần sẽ tạo ra một Release với tên gọi và cấu hình khác nhau.
 
