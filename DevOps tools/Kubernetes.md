@@ -10,28 +10,24 @@
 **Lợi ích chính khi dùng Kubernetes**
 
 - Tự động scale và cân bằng tải.
-    
 - Tự phục hồi (restart/replace pod khi lỗi).
-    
 - Triển khai không downtime (rolling update).
-    
 - Quản lý cấu hình/secret tập trung.
-    
 - Di chuyển ứng dụng giữa cloud/on-prem dễ dàng.
 
 **Nhược điểm / overhead**
 
 - Learning curve khá dốc (kubectl, manifest, networking, storage, RBAC...).
-    
 - Cần hệ thống giám sát, logging, backup, security (càng lớn càng cần).
-    
 - Chi phí vận hành và quản lý (khi tự chạy cluster).
 
 **So sánh nhanh — Kubernetes vs Docker Compose vs VM truyền thống**
 
+![Deployment evolution](common/Images/Container_Evolution.svg)
+
 - **VM truyền thống**: VM nặng hơn, khởi tạo chậm, mỗi VM chứa cả OS. Thích hợp cho chạy workloads cô lập, legacy apps.
     
-- **Docker Compose**: tuyệt cho dev/local hoặc triển khai đơn giản trên 1 máy chủ (multi-container trên 1 host). Không có orchestration mạnh như auto-scaling, self-healing.
+- **Docker Compose**: tốt cho dev/local hoặc triển khai đơn giản trên 1 máy chủ (multi-container trên 1 host). Không có orchestration mạnh như auto-scaling, self-healing.
     
 - **Kubernetes**: dành cho hệ thống phân tán, microservices, cần scale tự động, high-availability, rolling upgrades, service discovery. Tuy nhiên phức tạp hơn và cần vận hành (ops).
 
@@ -81,7 +77,8 @@ Docker không hỗ trợ CRI trực tiếp → Kubernetes phải cài thêm mộ
 ---
 ## Cluster
 
-- Một tập hợp các máy chủ (vật lý hoặc VM), hoạt động như một hệ thống duy nhất để triển khai, quản lý và mở rộng các ứng dụng container.
+Một tập hợp các máy chủ (vật lý hoặc VM), hoạt động như một hệ thống duy nhất để triển khai, quản lý và mở rộng các ứng dụng container.
+
 ---
 ## Node
 
@@ -93,7 +90,7 @@ Mỗi node được điều khiển bởi **Control Plane** (thông qua API Serv
 ![](https://kubernetes.io/docs/tutorials/kubernetes-basics/public/images/module_03_nodes.svg)
 
 ---
-## Cluster architecture - Kubernetes components
+## Cluster architecture - Kubernetes core components
 
 ![[Pasted image 20260317160244.png]]
 
@@ -110,28 +107,30 @@ Mỗi node được điều khiển bởi **Control Plane** (thông qua API Serv
 - Duy trì “trạng thái mong muốn” (desired state).
 
 **kube-apiserver**: 
-- **Là trung tâm giao tiếp của cluster (entrypoint duy nhất)**.
-- Mọi request (từ `kubectl`, UI, hoặc controller) đều đi qua API Server.
+- **Là trung tâm giao tiếp của cluster (entrypoint duy nhất)**. 
+- API Gateway, tiếp nhận và xử lý mọi request (từ `kubectl`, UI, hoặc controller) đến k8s đều đi qua API Server.
 - Xác thực (authentication), phân quyền (authorization), ghi nhận trạng thái vào `etcd`.
 - Giao tiếp qua RESTful API (HTTP/JSON).
 
 **etcd**:
 - **CSDL key-value phân tán**, lưu **toàn bộ trạng thái của cluster**:
-    - Tài nguyên: Pod, Node, Service, ConfigMap, Secret, …
-    - Desired state (trạng thái mong muốn).
+    - Tài nguyên: Pod, Node, Service, ConfigMap, Secret, Deployment, RBAC, metatdata, cluster configuration, ...
+    - Desired state (trạng thái mong muốn) và Actual state.
 - Được Control Plane dùng để **khôi phục trạng thái cluster** nếu node chết.
 - Yêu cầu **High Availability** (ít nhất 3–5 node etcd) để tránh mất dữ liệu.
+- `kube-apiserver` là component duy nhất trong Control Plane trực tiếp giao tiếp với `etcd` trong kiến trúc Kubernetes tiêu chuẩn.
+- **etcd** rất quan trọng, mất nó thì không thể khôi phục trạng thái cluster.
 
 **kube-scheduler**:
-- **Nhiệm vụ:** chọn **node phù hợp** để chạy mỗi Pod mới.
-- **Quy trình:**
-    1. Phát hiện Pod mới chưa có Node.
-    2. Tính toán các yếu tố: tài nguyên còn trống, label/taint, affinity/anti-affinity, topology…
-    3. Chọn Node tốt nhất và cập nhật thông tin vào API Server.
+- **Nhiệm vụ:** Quyết định Pod sẽ được triển khai trên Worker Node nào.
+- **Quy trình scheduling gồm 2 bước chính:**
+    1. **Filtering**: Lọc ra các Node đáp ứng yêu cầu của Pod: Tính toán các yếu tố: tài nguyên RAM/CPU còn trống, label/taint, affinity/anti-affinity, topology…
+    2. **Scoring**: chọn Node tốt nhất và cập nhật/ghi nhận thông tin vào **etcd** thông qua **kube-apiserver**.
 
 **kube-controller-manager**:
-- Đảm bảo cluster luôn đạt trạng thái mong muốn.
-- Tự động hóa các tác vụ bên trong cluster = chạy các **controller** — mỗi controller đảm nhiệm 1 loại tài nguyên:
+- Đảm bảo cluster luôn đạt trạng thái mong muốn: iên tục theo dõi trạng thái thực tế của cluster và đưa nó về trạng thái mong muốn (Desired State).
+- Đây chính là cơ chế **Reconciliation Loop** rất quan trọng trong Kubernetes.
+- Là component quản lý và chạy các **controller** — mỗi controller đảm nhiệm 1 loại tài nguyên:
 	- **Node Controller**: kiểm tra node có “sống” không.
 	- **ReplicaSet Controller**: đảm bảo số lượng Pod đúng yêu cầu.
 	- **Deployment Controller**: giám sát rolling update.
@@ -145,6 +144,7 @@ Mỗi node được điều khiển bởi **Control Plane** (thông qua API Serv
 
 ---
 ### Worker Node
+
 - Mỗi **Worker Node** chịu trách nhiệm **chạy container (Pod)** theo yêu cầu từ Control Plane.
 - Mỗi node (vật lý hoặc VM) chạy 3 thành phần chính:
 
@@ -152,16 +152,22 @@ Mỗi node được điều khiển bởi **Control Plane** (thông qua API Serv
 - Là **agent** chạy trên từng node, quản lý node và lắng nghe lệnh từ API Server.
 - Nhiệm vụ:
     - Nhận yêu cầu “hãy chạy Pod này” từ Scheduler.
-    - Chạy container thực tế (nhờ container runtime như containerd/Docker).
-    - Theo dõi và báo cáo trạng thái Pod về API Server.
+    - Chạy container thực tế (nhờ container runtime như containerd/Docker). Lưu ý: kubelet không tạo trực tiếp container, thay vào đó nó sẽ giao tiếp với **Container runtime** thông qua **CRI (container runtime interface)** 
+    - Quản lý vòng đời của Pod trên Worker Node.
+    - Health Checking: Kubelet theo dõi và gửi thông tin trạng thái về API Server, thông tin bao gồm: Node status, Pod status, container status.
 
 **kube-proxy**:
-- Quản lý network rules để các Pod và Service có thể giao tiếp trong cluster.
-- Có thể dùng iptables hoặc IPVS để định tuyến traffic đến đúng Pod.
+- `kube-proxy` chịu trách nhiệm triển khai cơ chế networking cho Kubernetes Service.
+- Quản lý và thiết lập các network rules trên Node để các Pod và Service có thể giao tiếp trong cluster và chuyển tiếp traffic đến Pod phù hợp.
+- Một số chế độ phổ biến: iptables (iptables rules), IPVS (Linux IPVS) và nftables
 - Giúp Pod trong cùng cluster **giao tiếp với nhau** và với **Service IP**.
+- `kube-proxy` không nhất thiết phải chạy như một proxy process trung gian cho mỗi request.
+- Trong iptables/IPVS/nftables mode, kernel xử lý việc chuyển tiếp traffic dựa trên các rules đã được thiết lập.
+- Một số CNI như Cilium có thể thay thế kube-proxy bằng eBPF.
 
 **Container Runtime**
-- Chịu trách nhiệm **chạy container thật sự**.
+- Chịu trách nhiệm **chạy container thật sự** trên Worker node.
+- các công việc chính: pull image từ registry, tạo container, ...
 - Kubernetes không tự chạy container — nó cần một “runtime”.
 - Các runtime phổ biến:
     - **containerd** (mặc định hiện nay)
@@ -172,21 +178,116 @@ Mỗi node được điều khiển bởi **Control Plane** (thông qua API Serv
 ---
 ### Addons / Hệ thống hỗ trợ mở rộng
 
+Trong Kubernetes, **Add-ons** là các thành phần mở rộng được triển khai bổ sung vào Cluster để cung cấp những chức năng mà Kubernetes Core không trực tiếp đảm nhiệm hoặc không cung cấp đầy đủ.
+
 Kubernetes hỗ trợ rất nhiều thành phần mở rộng:
 
-| Thành phần               | Chức năng                                                      |
-| ------------------------ | -------------------------------------------------------------- |
-| **CoreDNS**              | Cung cấp DNS nội bộ cho cluster (dịch vụ `svc.cluster.local`). |
-| **Ingress Controller**   | Cho phép expose HTTP/HTTPS với routing linh hoạt.              |
-| **Dashboard**            | Giao diện web để xem trạng thái cluster.                       |
-| **Metrics Server**       | Thu thập metric (CPU, RAM) phục vụ autoscaling.                |
-| **Network Plugin (CNI)** | Xây dựng network giữa Pod, ví dụ: Calico, Flannel, WeaveNet.   |
+| Thành phần               | Chức năng                                                                                                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **CoreDNS**              | Cung cấp DNS server nội bộ cho cluster                                                                                                                   |
+| **Ingress Controller**   | Quản lý việc định tuyến HTTP/HTTPS traffic từ bên ngoài vào các Service trong Kubernetes: nginx ingress controller, Traefik, HAProxy Ingress             |
+| **Dashboard**            | Giao diện web để xem trạng thái cluster.                                                                                                                 |
+| **Metrics Server**       | Thu thập metric (CPU, RAM) từ Pod và Node để phục vụ autoscaling.                                                                                        |
+| **Network Plugin (CNI)** | Xây dựng network giữa Pod, ví dụ: Calico, Flannel, WeaveNet.                                                                                             |
+| **CSI Driver**           | CSI (Container Storage Interface) là giao diện chuẩn để Kubernetes tích hợp với các hệ thống lưu trữ bên ngoài. ví dụ: AWS EBS CSI Driver, Ceph CSI, ... |
+| **HPA, KEDA**            | autoscaling Pod                                                                                                                                          |
+| **cert-manager**         | Tự động cấp phát, gia hạn và quản lý TLS certificates                                                                                                    |
+| **ESO**                  | Đồng bộ secrets từ hệ thống bên ngoài (Hashicorp Vault, AWS KMS) vào Kubernetes Secret.                                                                  |
+
+Lưu ý: Ranh giới giữa Add-ons và Platform Tools (prometheus, grafana, ESO, cert-manager) không hoàn toàn cố định. Ví dụ, Prometheus có thể được xem là một cluster add-on khi được triển khai như một phần của nền tảng Kubernetes.
 
 ---
 ## Kubernetes API
 
+- Cơ chế giao tiếp giữa người dùng, các thành phần Kubernetes và các tài nguyên trong Cluster.
+- Hầu hết thao tác trong Kubernetes đều được thực hiện thông qua API Server (`kube-apiserver`).
+- Một điểm quan trọng: Kubernetes API không chỉ dành cho người dùng. Các thành phần như kube-scheduler, kube-controller-manager và kubelet cũng sử dụng API để trao đổi thông tin.
+- Kubernetes API sử dụng mô hình RESTful API, với các HTTP methods phổ biến: GET, POST, PUT, DELETE, ...
+- Ví dụ:
+
+```bash
+kubectl get pods
+kubectl create deployment nginx --image=nginx
+kubectl delete pod nginx
+kubectl get nodes
+```
+
+**Kubernetes API Resource (Object) là gì?**
+
+- Trong Kubernetes, gần như mọi đối tượng bạn quản lý đều được biểu diễn dưới dạng **API Object (Resource)**.
+- Cấu trúc Kubernetes API Object: đều có 4 thành phần quan trọng
+
+| Thành phần | Ý nghĩa                                |
+| ---------- | -------------------------------------- |
+| apiVersion | Phiên bản API sử dụng                  |
+| kind       | Loại object                            |
+| metadata   | Tên, namespace, labels, annotations... |
+| spec       | Desired State                          |
+| status     | Observed State                         |
+
+Lưu ý: `status` thường do Kubernetes control plane và các controller cập nhật, không phải phần người dùng khai báo trong manifest thông thường.
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: nginx
+  namespace: default
+  labels:
+    app: nginx
+
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:latest
+
+status:
+  availableReplicas: 2
+```
+
+Phân biết API group và API version:
+
+- `apiVersion: apps/v1`: API Group là `apps`, version là `v1`.
+- `kind: Deployment`: Loại resource bạn muốn tạo.
+- `metadata`: Thông tin định danh resource.
+- `spec`: Trạng thái mong muốn của resource.
+
+Một số API Group phổ biến:
+
+| API Group                   | Chức năng                                      |
+| --------------------------- | ---------------------------------------------- |
+| Core                        | Pod, Service, ConfigMap, Secret...             |
+| `apps`                      | Deployment, ReplicaSet, StatefulSet, DaemonSet |
+| `batch`                     | Job, CronJob                                   |
+| `networking.k8s.io`         | Ingress, NetworkPolicy                         |
+| `rbac.authorization.k8s.io` | Role, ClusterRole, RoleBinding                 |
+| `autoscaling`               | HorizontalPodAutoscaler                        |
+| `storage.k8s.io`            | StorageClass, CSIDriver                        |
+
 ---
 ## Kubernetes Self-Healing
+
+- Self-healing là khả năng Kubernetes tự động phát hiện một số lỗi và thực hiện hành động khắc phục để đưa Cluster về trạng thái mong muốn.
+- Self-healing được xây dựng dựa trên cơ chế **Reconciliation Loop** (vòng lặp điều hòa trạng thái).
+- Quá trình gồm 4 bước:
+
+1. **Observe:** Quan sát trạng thái thực tế của Cluster.
+    
+2. **Compare:** So sánh Actual State với Desired State.
+    
+3. **Act:** Thực hiện hành động để khắc phục sự khác biệt.
+    
+4. **Repeat:** Tiếp tục theo dõi và lặp lại.
 
 ---
 ## Connecting to API Server
@@ -196,11 +297,11 @@ Kubernetes hỗ trợ rất nhiều thành phần mở rộng:
 
 **Mỗi context tham chiếu đến 3 phần chính:**
 - **cluster**: thông tin endpoint của cluster (API server URL, chứng chỉ CA, v.v.)
-- u**ser (authinfo)**: thông tin xác thực (token, client-cert/key, exec plugin, v.v.)
-- **namespace**: namespace mặc định khi chạy lệnh kubectl nếu không dùng -n.
+- **user (authinfo)**: thông tin xác thực (token, client-cert/key, exec plugin, v.v.)
+- **namespace**: namespace mặc định khi chạy lệnh kubectl.
 
 **Vì sao dùng context?**
-- Chuyển nhanh giữa nhiều cluster (ví dụ minikube, staging, production).
+- Chuyển nhanh giữa nhiều cluster (ví dụ dev, staging, production).
 - Dùng nhiều user/credential (ví dụ user thường vs admin).
 - Thiết lập namespace mặc định cho dự án (bớt phải gõ -n mọi lúc).
 - Quản lý nhiều kubeconfig files (kết hợp file công ty + file cá nhân).
@@ -208,7 +309,8 @@ Kubernetes hỗ trợ rất nhiều thành phần mở rộng:
 ---
 ### kubeconfig
 
-`kubeconfig` là **file cấu hình** mà `kubectl` (hoặc bất kỳ Kubernetes client nào) dùng để biết **kết nối tới cluster nào**, **dùng user nào**, **và namespace nào**.
+- `kubeconfig` là **file cấu hình** mà `kubectl` (hoặc bất kỳ Kubernetes client nào) dùng để biết kết nối và xác thực tới k8s cluster.
+- `kubectl` cần biết thông tin gì từ file `kubeconfig`: kubernetes API server, user, cho phép thao tác gì trên cluster, namespace mặc định nào.
 
 **kubeconfig nằm ở đâu? Mặc định ở:**
 
@@ -216,7 +318,14 @@ Kubernetes hỗ trợ rất nhiều thành phần mở rộng:
 ~/.kube/config
 ```
 
-kubeconfig chứa **tất cả thông tin cần thiết để truy cập cluster**, gồm:
+Một kubeconfig thường có 4 thành phần chính:
+
+| Thành phần        | Ý nghĩa                                                            |
+| ----------------- | ------------------------------------------------------------------ |
+| `clusters`        | Thông tin Kubernetes Cluster, bao gồm API Server và CA certificate |
+| `users`           | Thông tin xác thực, ví dụ client certificate, token, exec plugin   |
+| `contexts`        | Kết hợp Cluster + User + Namespace                                 |
+| `current-context` | Context đang được sử dụng mặc định                                 |
 
 1. **clusters**
     - Địa chỉ API server
@@ -244,7 +353,7 @@ users:
 - Liên kết **cluster + user + namespace**
 - Đây là cách kubectl biết khi bạn chạy lệnh, nó phải dùng cluster nào, user nào
 
-```yml
+```yaml
 contexts:
 - name: my-context
   context:
@@ -258,6 +367,48 @@ Context đang được sử dụng:
 
 ```yml
 current-context: my-context
+```
+
+Ví dụ 1 file `kubeconfig` hoàn chỉnh:
+
+```yaml
+apiVersion: v1
+kind: Config
+
+clusters:
+  - name: dev-cluster
+    cluster:
+      server: https://dev-api.example.com
+      certificate-authority: dev-ca.crt
+
+  - name: prod-cluster
+    cluster:
+      server: https://prod-api.example.com
+      certificate-authority: prod-ca.crt
+
+users:
+  - name: dev-user
+    user:
+      token: DEV_TOKEN
+
+  - name: prod-user
+    user:
+      token: PROD_TOKEN
+
+contexts:
+  - name: dev-context
+    context:
+      cluster: dev-cluster
+      user: dev-user
+      namespace: development
+
+  - name: prod-context
+    context:
+      cluster: prod-cluster
+      user: prod-user
+      namespace: production
+
+current-context: dev-context
 ```
 
 ---
@@ -343,7 +494,7 @@ spec:
 
 Mỗi loại resource sẽ có `spec` khác nhau.
 
-**Ví dụ chi tiết 1 manifest Deployment: **
+**Ví dụ chi tiết 1 manifest Deployment:**
 
 ```yml
 apiVersion: apps/v1
@@ -370,6 +521,33 @@ spec:
 ```
 
 ---
+## Desired State & Actual State
+
+![[Pasted image 20260317160342.png]]
+
+**Trạng thái mong muốn (Desired State)** mô tả các cấu hình mà người dùng định nghĩa cho các ứng dụng và thành phần trong cluster, thường được trình bày trong các manifest YAML (hoặc thông qua API), cho biết:
+
+- Ứng dụng nào cần chạy
+    
+- Bao nhiêu bản sao (replica)
+    
+- Cấu hình nào (image, cổng, volume, env,…)
+    
+- Chính sách cập nhật, tài nguyên cần thiết,…
+
+**Trạng thái thực tế (Actual State)** là **tình hình thực tế của cluster hiện tại**, ví dụ:
+
+- Có 2 Pod nginx đang chạy, 1 Pod bị crash
+    
+- Một node bị down, khiến Pod biến mất
+    
+- Một Pod đang chạy sai version image (nginx:1.24)
+
+Kubernetes sẽ **liên tục giám sát (monitor)** để biết “Actual State” hiện tại.
+
+> Kubernetes duy trì Desired State thông qua **kube-controller-manager** và **control loop**
+
+---
 # Object in Kubernetes
 
 ## Kubernetes Object
@@ -377,9 +555,10 @@ spec:
 - **Object (đối tượng)** là **đơn vị cơ bản nhất** dùng để mô tả trạng thái mong muốn (desired state) và tài nguyên của hệ thống.
 - Có thể hiểu object như **một bản ghi (record)** được lưu trong `etcd` đại diện cho một thực thể trong cluster: ví dụ Pod, Deployment, Service, ConfigMap, Secret,…
 
-=> Kubernetes dùng các object này để biết **phải chạy cái gì, chạy bao nhiêu, chạy như thế nào**, và hệ thống sẽ luôn cố gắng giữ trạng thái thực tế (actual state) giống với trạng thái mong muốn (desired state) được mô tả trong object.
+=> Kubernetes dùng các object này để biết **phải chạy cái gì, chạy bao nhiêu cái, chạy như thế nào**, và hệ thống sẽ luôn cố gắng giữ trạng thái thực tế (actual state) giống với trạng thái mong muốn (desired state) được mô tả trong object.
 
 **Các loại object thông dụng:**
+
 - Workload objects
 - Service & Networking objects
 - Configuration objects
@@ -400,14 +579,10 @@ spec:
 ```
 
 - `kind: Pod` → loại object
-    
 - `metadata` → tên, label,...
-    
 - `spec` → trạng thái mong muốn: chạy 1 container nginx
-    
 - `status` → khi apply K8s sẽ tự cập nhật (Running, Pending…)
 
----
 **Mỗi object đều có 2 phần chính:**
 
 **Metadata**
@@ -415,41 +590,28 @@ spec:
 Chứa thông tin định danh:
 
 - `name`: tên object
-    
 - `namespace`: không gian chứa
-    
 - `labels`, `annotations`
-    
 - `uid`: định danh duy nhất
 
----
-**Spec** 
-
-**desired state – trạng thái mong muốn**
+**Spec**: desired state – trạng thái mong muốn
 
 Bạn mô tả:
 
 - “Tôi muốn chạy 3 replica pod”
-    
 - “Tôi muốn expose service clusterIP”
-    
 - “Pod này dùng container image nào”
-    
 - “Mount secret vào đâu”
 
 => **Spec chính là phần mà bạn khai báo trong file YAML.**
 
----
-**Status** 
-
-**actual state – trạng thái thực tế**
+**Status**: actual state – trạng thái thực tế
 
 - Do **Kubernetes tự điền**, bạn không sửa.
-    
 - Mô tả: pod đang running? pulled image thành công? bao nhiêu replica hoạt động?…
 
----
 **“Object” khác gì “Resource”?**
+
 - **Resource** là “loại tài nguyên” mà API cung cấp (vd: pods, services, deployments).
 - **Object** là “một instance cụ thể” của resource.
 
@@ -464,10 +626,19 @@ Giống như:
 ---
 ## Object Name and IDs
 
+Trong Kubernetes, **Object Name** và **Object ID (UID)** đều dùng để định danh một Kubernetes Object, nhưng có ý nghĩa khác nhau.
+
+| Tiêu chí                           | Object Name                                | Object ID (UID)               |
+| ---------------------------------- | ------------------------------------------ | ----------------------------- |
+| Bản chất                           | Tên do người dùng đặt                      | ID duy nhất do Kubernetes tạo |
+| Phạm vi duy nhất                   | Trong cùng Namespace và cùng loại resource | Duy nhất trên toàn bộ Cluster |
+| Có thể thay đổi?                   | Không thể đổi trực tiếp sau khi tạo        | Không thể thay đổi            |
+| Khi xóa và tạo lại object cùng tên | Giữ nguyên tên                             | UID mới                       |
+
 ---
 ## Labels và selectors 
 
-**Label**: là **cặp key–value** được gắn vào **các đối tượng Kubernetes** (như Pod, Node, Service, Deployment, v.v.) để **phân loại và tổ chức chúng**. Những **label** này không ảnh hưởng đến cách Pod hoạt động, nhưng rất hữu ích cho **quản lý, tìm kiếm, chọn lọc, hoặc grouping** trong hệ thống.
+**Label**: là **cặp key–value** được gắn vào **các Kubernetes Object** (như Pod, Node, Service, Deployment, v.v.) để **phân loại và tổ chức chúng**. Những **label** này không ảnh hưởng đến cách Pod hoạt động, nhưng rất hữu ích cho **quản lý, tìm kiếm, chọn lọc, hoặc grouping** trong hệ thống.
 
 **🔹 Tác dụng của Labels**
 
@@ -482,6 +653,23 @@ Giống như:
     
 - **Monitoring / Logging**  
     → Các công cụ như Prometheus, Grafana có thể dựa vào label để thu thập metrics chính xác.
+
+ví dụ:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-pod
+  labels:
+    app: nginx
+    environment: production
+    tier: frontend
+spec:
+  containers:
+    - name: nginx
+      image: nginx
+```
 
 **Label Selector**:
 
@@ -531,9 +719,68 @@ Mỗi nhóm deploy tài nguyên của họ **trong namespace riêng** => Dù c�
 
 ---
 ## Annotations
+
+**Annotation** là metadata dạng `key-value` được gắn vào Kubernetes Object nhằm lưu trữ thông tin bổ sung, phục vụ cho việc mô tả, cấu hình hoặc trao đổi thông tin giữa các công cụ và hệ thống.
+
+Phân biệt:
+
+- **Label:** Dùng để phân loại và lựa chọn Object.
+- **Annotation:** Dùng để lưu thông tin mô tả hoặc cấu hình bổ sung cho Object.
+
+ví dụ:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-pod
+  annotations:
+    description: "Nginx web server"
+    owner: "platform-team"
+    contact: "devops@example.com"
+    build-version: "1.2.0"
+spec:
+  containers:
+    - name: nginx
+      image: nginx:latest
+```
+
+---
 ## Field Selector
+
+Field Selector cho phép bạn lọc Kubernetes Objects dựa trên **giá trị của một field trong object**, thay vì dựa trên Label.
+
+Ví dụ, bạn muốn tìm tất cả Pod đang ở trạng thái `Running`:
+
+```
+kubectl get pods --field-selector=status.phase=Running
+```
+
+Một số ví dụ phổ biến:
+
+| Field Selector               | Ý nghĩa                        |
+| ---------------------------- | ------------------------------ |
+| `status.phase=Running`       | Pod đang Running               |
+| `status.phase=Pending`       | Pod đang Pending               |
+| `spec.nodeName=worker-01`    | Pod chạy trên Node worker-01   |
+| `metadata.name=nginx`        | Object có tên nginx            |
+| `metadata.namespace=default` | Object thuộc Namespace default |
+
+**Phân biệt Label Selector và Field Selector:**
+
+|Tiêu chí|Label Selector|Field Selector|
+|---|---|---|
+|Lọc dựa trên|Metadata Labels|Các field của Object|
+|Ví dụ|`app=nginx`|`status.phase=Running`|
+|Hỗ trợ `in`, `notin`|Có|Không|
+|Phạm vi field|Label tùy ý do người dùng gắn|Các field được Kubernetes API hỗ trợ|
+
+Lưu ý: Không phải mọi field đều có thể sử dụng với Field Selector. Các field được hỗ trợ phụ thuộc vào từng resource và API.
+
+---
 ## Finalizers
 
+Finalizer là cơ chế giúp Kubernetes **trì hoãn việc xóa một Object cho đến khi các tác vụ cleanup được hoàn thành**.
 
 ---
 # Workloads
@@ -575,11 +822,16 @@ Khi Pod được tạo, nó sẽ **chuyển qua nhiều giai đoạn (Phase)**, 
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | **Quan hệ 1-nhiều**                                    | Một node có thể chạy **nhiều pods**, nhưng một pod **chỉ nằm trên 1 node** tại 1 thời điểm. |
 | **Scheduler quyết định pod nằm node nào**              | Kubernetes Scheduler chọn node phù hợp dựa vào CPU, RAM, labels, taints,...                 |
-| **Pod không di chuyển giữa nodes**                     | Khi node chết → Pod đó **bị mất**, controller sẽ tạo **Pod mới trên node khác**.            |
 | **Node là tài nguyên vật lý, Pod là tài nguyên logic** | Pod được Control Plane quản lý logic; Node cung cấp hạ tầng để pod chạy.                    |
 
 ---
 ## Pod Autoscaling
+
+**Pod Autoscaling** là cơ chế tự động điều chỉnh số lượng Pod hoặc tài nguyên CPU/RAM mà Pod được cấp phát, dựa trên nhu cầu sử dụng thực tế của ứng dụng.
+
+1. **Horizontal Pod Autoscaler (HPA)**: HPA tự động tăng hoặc giảm số lượng Pod (replicas) dựa trên các metrics như CPU, Memory hoặc custom metrics.
+2. **Vertical Pod Autoscaler (VPA)**: VPA điều chỉnh lượng CPU/RAM requests và có thể cả limits của Container dựa trên mức sử dụng tài nguyên. ví dụ: memory ban đầu từ 512 mb thành 1024 mb.
+3. **Cluster Autoscaler**: Cluster Autoscaler không trực tiếp scale Pod mà điều chỉnh số lượng Worker Node trong Cluster.
 
 ---
 ## Deployment & ReplicaSet
@@ -591,80 +843,140 @@ Khi Pod được tạo, nó sẽ **chuyển qua nhiều giai đoạn (Phase)**, 
 - **Deployment** là một resource trong Kubernetes dùng để quản lý, giám sát các **Pod** và **ReplicaSet**.
 - Nó giúp:
 	- Triển khai (deploy-create) ứng dụng mới.
-	    
 	- Rolling update ứng dụng mà không downtime.
-	    
 	- Rollback (quay lại version cũ) nếu có lỗi.
-	    
 	- Tự động phục hồi khi Pod bị crash.
 
-**ReplicaSet**
-
-- **ReplicaSet** là **một controller** đảm bảo rằng **một số lượng Pod nhất định luôn chạy** trong cluster.
+**ReplicaSet**: **ReplicaSet** là **một controller** đảm bảo rằng **một số lượng Pod nhất định luôn chạy** trong cluster theo Desire State.
 
 Ví dụ:
 
 - Bạn yêu cầu có **3 replicas** → ReplicaSet đảm bảo luôn có đúng **3 Pod**.
-    
 - Nếu 1 Pod chết → ReplicaSet tự động tạo lại Pod mới.
-    
 - Nếu có 4 Pod đang chạy (thừa) → nó sẽ xóa bớt 1 cái.
 
 **Mối quan hệ giữa Deployment và ReplicaSet**
 
-- Deployment = bộ điều phối cho việc “quản lý ReplicaSet”, còn ReplicaSet = bộ điều phối cho việc “quản lý Pods”.
-- Khi bạn tạo một **Deployment**, Kubernetes **tự động tạo ra một ReplicaSet** để quản lý Pods.
-- **ReplicaSet** là thành phần làm việc “thực tế”.
-- **Deployment** là “người quản lý” quyết định khi nào cần tạo/sửa/xóa ReplicaSet.
+- Deployment là một cấp quản lý cao hơn ReplicaSet. Thay vì trực tiếp quản lý Pod, Deployment quản lý ReplicaSet, còn ReplicaSet quản lý Pod.
+- Một Deployment có thể quản lý nhiều ReplicaSet. Mỗi replicaset quản lý nhiều pod
+
+```
+Deployment: nginx
+  |
+  ├── ReplicaSet A (nginx:1.27)
+  |     └── 0 Pods
+  |
+  └── ReplicaSet B (nginx:1.28)
+        ├── Pod B1
+        ├── Pod B2
+        └── Pod B3
+```
 
 **Nếu không dùng Deployment**
 
 Nếu bạn chỉ dùng ReplicaSet hoặc Pod:
 
 - Không có rollback.
-    
 - Cập nhật phải xóa và apply lại thủ công.
-    
 - Không có chiến lược rolling update.
-    
 - Dễ gây downtime.
 
 Vì vậy, **trong thực tế 99% người ta triển khai ứng dụng qua Deployment**, không trực tiếp dùng ReplicaSet.
 
 ---
 ## StatefulSet
-## DaemonSet
-## Job
-## CronJob
-## Replication Controller
 
+**StatefulSet** là Kubernetes Controller dùng để quản lý các ứng dụng Stateful – những ứng dụng cần duy trì danh tính ổn định và thường cần persistent storage giữa các lần Pod được tạo lại.
+
+Nếu sử dụng Deployment, Pod có thể được tạo lại với tên và danh tính khác. Điều này không thuận tiện cho các ứng dụng cần danh tính ổn định ==> StatefulSet giải quyết vấn đề đó.
+
+Ví dụ các ứng dụng thường triển khai bằng **StatefulSet**:
+
+- Database: MySQL, PostgreSQL, MongoDB.
+- Distributed database: Cassandra, CockroachDB.
+- Message broker: Kafka, ZooKeeper.
+- Distributed storage: Ceph.
+
+![[Pasted image 20261223151525.png]]
+
+Phân loại:
+
+| Stateless application                             | Stateful application                               |
+| ------------------------------------------------- | -------------------------------------------------- |
+| Không cần giữ trạng thái cục bộ giữa các lần chạy | Cần duy trì dữ liệu hoặc trạng thái                |
+| Các replica thường có thể thay thế lẫn nhau       | Mỗi replica có thể có danh tính hoặc dữ liệu riêng |
+| Ví dụ: Nginx, frontend, REST API                  | Ví dụ: MySQL, MongoDB, Kafka                       |
+
+**Các đặc điểm quan trọng:**
+
+**Stable Network identity:**
+
+ví dụ: StatefulSet có tên `mysql` với 3 replicas
+- `mysql-0`
+- `mysql-1`
+- `mysql-2`
+
+Điểm quan trọng:
+
+- Pod có tên theo thứ tự ordinal: `mysql-0`, `mysql-1`, `mysql-2`.
+- Mỗi Pod có hostname ổn định.
+- Khi Pod bị xóa và tạo lại, Kubernetes sử dụng lại tên tương ứng. ví dụ xoá `mysql-1` thì StatefulSet sẽ tạo Pod thay thế với tên cũng là `mysql-1`
+- Tên Pod được giữ nguyên, nhưng **UID của Pod mới sẽ khác UID của Pod cũ**.
+- Trong khi Deployment sẽ thay đổi tên Pod mới. ví dụ: tên pod cũ là `nginx-7d8f9c6b5d-abc12` còn tên pod mới là  `nginx-7d8f9c6b5d-def34`, 
+
+**Stable Persistent Storage**:
+
+- Mỗi Pod có thể được cấp một PersistentVolumeClaim (PVC) riêng thông qua `volumeClaimTemplates`.
+- Điểm khác biệt với Deployment: StatefulSet hỗ trợ tự động tạo PVC riêng cho từng replica bằng `volumeClaimTemplates`. Trong khi đó nếu Deployment muốn mỗi replica đều có riêng PVC thì phải tự cấu hình.
 
 ---
-## Desired State & Actual State
+## DaemonSet
 
-![[Pasted image 20260317160342.png]]
+**DaemonSet** là Kubernetes Controller đảm bảo mỗi Node phù hợp trong cluster chạy một bản Pod của DaemonSet.
 
-**Trạng thái mong muốn (Desired State)** mô tả các cấu hình mà người dùng định nghĩa cho các ứng dụng và thành phần trong cluster, thường được trình bày trong các manifest YAML (hoặc thông qua API), cho biết:
+Ví dụ:
 
-- Ứng dụng nào cần chạy
-    
-- Bao nhiêu bản sao (replica)
-    
-- Cấu hình nào (image, cổng, volume, env,…)
-    
-- Chính sách cập nhật, tài nguyên cần thiết,…
+- Bạn có Kubernetes Cluster gồm 5 worker nodes.
+- Bạn muốn cài một logging agent trên tất cả các Node để thu thập log từ container.
+- Nếu sử dụng Deployment với 5 replicas, Kubernetes không bảo đảm mỗi Node có đúng một Pod.
 
-**Trạng thái thực tế (Actual State)** là **tình hình thực tế của cluster hiện tại**, ví dụ:
+==> DaemonSet giải quyết bài toán này.
 
-- Có 2 Pod nginx đang chạy, 1 Pod bị crash
-    
-- Một node bị down, khiến Pod biến mất
-    
-- Một Pod đang chạy sai version image (nginx:1.24)
+---
+## Job
 
-Kubernetes sẽ **liên tục giám sát (monitor)** để biết “Actual State” hiện tại.
+- Job là Kubernetes Controller đảm bảo một hoặc nhiều Pod thực hiện một tác vụ cho đến khi đạt đủ số lần hoàn thành thành công (successful completions) theo yêu cầu.
+- Khác với Deployment, Job không cố gắng duy trì Pod chạy liên tục.
 
-> Kubernetes duy trì Desired State thông qua **kube-controller-manager** và **control loop**
+**Các tham số quan trọng**
+
+| Field                     | Ý nghĩa                                               |
+| ------------------------- | ----------------------------------------------------- |
+| `completions`             | Tổng số lần chạy thành công cần đạt                   |
+| `parallelism`             | Số Pod chạy đồng thời                                 |
+| `backoffLimit`            | Số lần retry trước khi bỏ cuộc (mặc định 6)           |
+| `activeDeadlineSeconds`   | Timeout cứng, tính cả thời gian retry                 |
+| `ttlSecondsAfterFinished` | Tự dọn Job + Pod sau khi xong                         |
+| `restartPolicy`           | Phải là `Never` hoặc `OnFailure`, không được `Always` |
+
+**Ba kiểu Job**
+
+- _Non-parallel_: `completions: 1`, `parallelism: 1` — chạy một lần, ví dụ migration.
+- _Fixed completion count_: `completions: 10`, `parallelism: 3` — xử lý đúng 10 item, 3 worker song song.
+- _Work queue_: bỏ `completions`, chỉ đặt `parallelism: 5` — các worker tự lấy việc từ queue, Job xong khi một Pod exit 0 và không còn Pod nào chạy.
+
+---
+## CronJob
+
+- CronJob là Kubernetes Controller dùng để tạo Job theo một lịch trình định kỳ, tương tự cron trên Linux.
+- CronJob không trực tiếp chạy container. Nó tạo Job theo lịch, sau đó Job tạo Pod để thực thi task.
+
+Ví dụ:
+
+- Backup database mỗi ngày lúc 2 giờ sáng.
+- Cleanup logs mỗi tuần.
+- Đồng bộ dữ liệu mỗi 15 phút.
+- Tạo báo cáo vào cuối mỗi tháng
 
 ---
 # Services, Load Balancing, and Networking
@@ -677,61 +989,271 @@ Kubernetes sẽ **liên tục giám sát (monitor)** để biết “Actual Stat
 Khi chạy ứng dụng trong K8s:
 
 - Mỗi **Pod** đều có **IP riêng**.
-    
 - Nhưng IP này **thay đổi mỗi khi Pod bị xóa hoặc tạo lại** (ví dụ khi restart, scale,…).
 
 ➡️ Nếu các Pod khác hoặc người dùng bên ngoài muốn truy cập vào Pod, họ **không thể dựa vào IP trực tiếp**, vì nó **liên tục thay đổi**.
 
-
-**Service** là một **lớp trừu tượng (abstraction layer)** **nằm trên một số nhóm Pod** dùng để **ổn định truy cập mạng tới các Pod**.
+Trong Kubernetes, Service là một đối tượng cung cấp một địa chỉ mạng ổn định (stable network endpoint) để các thành phần khác có thể truy cập đến một nhóm Pod mà không phải phụ thuộc vào vòng đời hay IP của từng Pod.
 
 Nói đơn giản:
 
 > Service tạo và gán **một địa chỉ IP cố định (IP tĩnh) và DNS name ổn định**, mỗi service sẽ được gán 1 domain do người dùng lựa chọn, giúp các Pod khác (hoặc người dùng bên ngoài) có thể **giao tiếp với ứng dụng bên trong cluster** thông qua domain, dù Pod thực tế có thay đổi bao nhiêu lần.
 
+
+Vì Service gán một IP cố định cho 1 nhóm Pod, khi một Pod khác truy cập vào service thì nó không cần phải biết IP của từng Pod thuộc service.
+
 **Các loại Service trong Kubernetes**
 
-|Loại|Mục đích|Mô tả|
-|---|---|---|
-|**ClusterIP (mặc định)**|Truy cập nội bộ|Chỉ cho phép các Pod trong cùng cluster truy cập (thường dùng để kết nối giữa các microservice).|
-|**NodePort**|Truy cập từ bên ngoài cluster|Mở một port trên mỗi node để người ngoài cluster có thể truy cập vào Service.|
-|**LoadBalancer**|Truy cập từ Internet|Dùng khi triển khai trên cloud (AWS, GCP, Azure). Cloud provider sẽ cấp IP public và load balancer thật.|
-|**ExternalName**|Chuyển hướng DNS|Trỏ Service đến một tên miền bên ngoài (không có Pod nào trong cluster).|
+| Loại                     | Mục đích                      | Mô tả                                                                                                                                |
+| ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **ClusterIP (mặc định)** | Truy cập nội bộ               | Chỉ cho phép các Pod trong cùng cluster truy cập (thường dùng để kết nối giữa các microservice).                                     |
+| **NodePort**             | Truy cập từ bên ngoài cluster | Mở một port trên mỗi node để người ngoài cluster có thể truy cập vào Service.                                                        |
+| **LoadBalancer**         | Truy cập từ Internet          | Dùng khi triển khai trên cloud (AWS, GCP, Azure). Cho phép expose Service ra bên ngoài cluster thông qua một external load balancer. |
+| **ExternalName**         | Chuyển hướng DNS              | Trỏ Service đến một tên miền bên ngoài (không có Pod nào trong cluster).                                                             |
 
 ![[Pasted image 20260317160359.png]]
 
 ---
 ## Ingress
+
+**Tại sao Kubernetes cần Ingress**
+
+Hãy tưởng tượng bạn đang triển khai một hệ thống microservices với các thành phần:
+
+- Frontend
+- Backend API
+- Authentication Service
+- Payment Service
+
+Mỗi thành phần chạy trên nhiều Pod và được expose bằng một ClusterIP Service.
+
+Nếu muốn người dùng bên ngoài Internet truy cập các ứng dụng này, bạn cần một cơ chế đưa traffic vào cluster.
+
+Có thể sử dụng Service type `NodePort` hoặc `LoadBalancer`, nhưng nếu mỗi ứng dụng có một LoadBalancer riêng thì có thể dẫn đến:
+
+- Nhiều LoadBalancer cần quản lý.
+- Nhiều địa chỉ IP hoặc hostname bên ngoài.
+- Khó quản lý TLS certificate tập trung.
+- Khó quản lý routing theo hostname và URL path.
+
+Ví dụ, bạn muốn triển khai các domain:
+
+|Domain|Ứng dụng|
+|---|---|
+|`app.example.com`|Frontend|
+|`api.example.com`|Backend API|
+|`auth.example.com`|Authentication|
+|`shop.example.com/payment`|Payment API|
+
+Thay vì expose từng ứng dụng bằng một LoadBalancer riêng, bạn có thể sử dụng một điểm tiếp nhận traffic HTTP/HTTPS và định tuyến đến các Service tương ứng.
+
+Đó chính là mục đích của Ingress.
+
+![[Pasted image 20261223163501.png]]
+
+Ingress là một Kubernetes API resource, dùng để khai báo các quy tắc định tuyến HTTP và HTTPS đến các Service trong cluster.
+
+Ingress thường được sử dụng để cấu hình:
+
+- Routing theo hostname.
+- Routing theo URL path.
+- TLS termination.
+- Một số hành vi HTTP routing khác tùy Ingress Controller.
+
+---
 ## Ingress Controller
-## Gateway API
+
+Nếu Ingress chỉ là một resource khai báo routing rules thì thành phần nào thực sự nhận request và xử lý routing?
+
+Đó là **Ingress Controller**.
+
+Ingress Controller là một ứng dụng chạy trong Kubernetes, có nhiệm vụ:
+
+1. Theo dõi các Ingress resource thông qua Kubernetes API.
+    
+2. Đọc các routing rules được khai báo.
+    
+3. Theo dõi các Service và EndpointSlice liên quan.
+    
+4. Chuyển đổi cấu hình Kubernetes thành cấu hình routing của proxy.
+    
+5. Nhận traffic và chuyển request đến backend phù hợp.
+
+**Ingress Controller không phải là Ingress**
+
+Đây là điểm rất quan trọng:
+
+| Ingress                       | Ingress Controller                                   |
+| ----------------------------- | ---------------------------------------------------- |
+| Kubernetes API resource       | Ứng dụng chạy trong cluster                          |
+| Khai báo routing rules        | Thực thi routing rules                               |
+| Chứa host, path, backend, TLS | Nhận traffic và proxy traffic                        |
+| Không tự xử lý request        | Thực sự xử lý request                                |
+| Được lưu trong Kubernetes API | Thường chạy dưới dạng Deployment/DaemonSet + Service |
+
+Một số Ingress Controller phổ biến: Traefik, Ingress NGINX, HAProxy
+
+---
 ## EndpointSlice
+
+EndpointSlice là Kubernetes resource lưu danh sách các network endpoints (thường là IP và port của Pod) đang đứng phía sau một Service.
+
+Service có nhiệm vụ cung cấp một địa chỉ truy cập ổn định. Nhưng Kubernetes cần biết:
+
+- Có những Pod nào thuộc Service này?
+- IP của từng Pod là gì?
+- Pod đang sẵn sàng nhận traffic hay không?
+- Pod đang ở Node và Zone nào?
+
+EndpointSlice chính là nơi lưu thông tin endpoint để các thành phần networking sử dụng.
+
+Khi có thay đổi, EndpointSlice cũng được cập nhật:
+
+| Sự kiện              | Thay đổi trong EndpointSlice                                  |
+| -------------------- | ------------------------------------------------------------- |
+| Tạo thêm Pod phù hợp | Thêm endpoint                                                 |
+| Xóa Pod              | Loại bỏ endpoint hoặc cập nhật trạng thái                     |
+| Pod chưa Ready       | Endpoint không được xem là ready để nhận traffic thông thường |
+| Pod trở lại Ready    | Endpoint được đánh dấu ready                                  |
+| Pod thay đổi IP      | Cập nhật địa chỉ endpoint                                     |
+
+---
 ## Network Policy
+
+NetworkPolicy là Kubernetes resource dùng để kiểm soát Pod nào được phép gửi traffic đến Pod nào, trên port và protocol nào.
+
+Bạn có thể hình dung NetworkPolicy giống như Firewall Rules ở cấp độ Pod.
+
+Nếu không cấu hình NetworkPolicy, mặc định Kubernetes cho phép Pod giao tiếp với các Pod khác mà không bị NetworkPolicy hạn chế.
+
+Có hai hướng kiểm soát traffic:
+
+- **Ingress:** Traffic đi vào Pod.
+- **Egress:** Traffic đi ra từ Pod.
+
+Ngoài ra, nếu nhiều NetworkPolicy cùng áp dụng cho một Pod và một hướng, các rule Allow được cộng hợp (union), chứ không có thứ tự ưu tiên kiểu Firewall ACL.
 
 ---
 # Storage
 
 ## Volume
 
+**Volume là một cơ chế cung cấp filesystem hoặc storage cho Container bên trong Pod.**
+
+Một Pod có thể có nhiều Volume và một Volume có thể được mount vào nhiều container trong cùng Pod.
+
+Điểm quan trọng:
+
+- Volume có vòng đời gắn với Pod.
+    
+- Container trong cùng Pod có thể chia sẻ dữ liệu thông qua Volume.
+    
+- Dữ liệu có thể tồn tại qua việc container restart, tùy loại Volume.
+    
+- Không phải tất cả Volume đều có khả năng lưu trữ dữ liệu lâu dài.
+
+**Các loại Volume phổ biến**
+
+Kubernetes hỗ trợ nhiều loại Volume với mục đích khác nhau.
+
+| Volume                | Đặc điểm                               | Use case                   |
+| --------------------- | -------------------------------------- | -------------------------- |
+| emptyDir              | Storage tạm thời, gắn với vòng đời Pod | Cache, temporary files     |
+| hostPath              | Mount thư mục từ node vào Pod          | Monitoring agent, lab      |
+| configMap             | Mount cấu hình vào Pod                 | Application config         |
+| secret                | Mount dữ liệu nhạy cảm                 | Certificates, credentials  |
+| persistentVolumeClaim | Sử dụng storage thông qua PVC          | Database, persistent files |
+| projected             | Gộp nhiều nguồn dữ liệu vào một Volume | Token, config, secret      |
 
 ---
 ## Persistent Volume
 
-- “ổ đĩa thật” được cung cấp bởi cluster
-- Được admin tạo trước
+PersistentVolume (PV) là một tài nguyên storage trong Kubernetes cluster, được cung cấp bởi administrator hoặc được tạo động thông qua StorageClass.
+
+PV đại diện cho một storage resource thực tế.
+
+Ví dụ:
+
+- Một EBS Volume trên AWS.
+- Một Persistent Disk trên GCP.
+- Một Azure Disk.
+- Một NFS share.
+- Một volume được cung cấp bởi Ceph hoặc Longhorn.
+
+Kubernetes có các **Access Modes** chính:
+
+|Access Mode|Ý nghĩa|
+|---|---|
+|ReadWriteOnce (RWO)|Có thể mount Read/Write bởi một node|
+|ReadOnlyMany (ROX)|Có thể mount Read-only bởi nhiều node|
+|ReadWriteMany (RWX)|Có thể mount Read/Write bởi nhiều node|
+|ReadWriteOncePod (RWOP)|Chỉ một Pod được mount Read/Write|
+
+Một điểm rất dễ nhầm:
+
+**ReadWriteOnce không có nghĩa là chỉ một Pod được truy cập.**
+
+Nó có nghĩa là storage được mount Read/Write bởi một node. Nhiều Pod trên cùng node có thể sử dụng storage đó nếu các điều kiện khác cho phép.
+
+**PersistentVolume Reclaim Policy**
+
+Khi PVC bị xóa, điều gì xảy ra với PV và dữ liệu bên trong?
+
+Kubernetes có ba chính sách đáng chú ý:
+
+| Policy  | Hành vi                                                     |
+| ------- | ----------------------------------------------------------- |
+| Retain  | Giữ lại PV và dữ liệu, cần xử lý thủ công                   |
+| Delete  | Xóa PV và yêu cầu provisioner xóa storage backend tương ứng |
+| Recycle | Cơ chế cũ, đã deprecated                                    |
 
 ---
 ## Persistent Volume Claims
 
-- **PVC (PersistentVolumeClaim)** là _“yêu cầu”_ về storage do một pod hoặc ứng dụng gửi lên Kubernetes.
-- Không dùng PVC → Pod bị mất dữ liệu khi bị delete hoặc reschedule.
-- Gửi request: “Tôi cần 10GiB storage loại ReadWriteOnce”
+**PersistentVolumeClaim là một yêu cầu sử dụng storage được gửi từ ứng dụng đến Kubernetes.**
+
+Điểm khác biệt:
+
+- PV đại diện cho tài nguyên storage.
+- PVC đại diện cho nhu cầu sử dụng storage.
+
+Ví dụ:
+
+Một developer triển khai PostgreSQL nhưng không cần quan tâm database sẽ lưu trên AWS EBS, NFS hay Ceph.
+
+Developer chỉ cần yêu cầu:
+
+- Dung lượng: 20Gi.
+- Access Mode: ReadWriteOnce.
+- StorageClass: gp3.
+
+Kubernetes sẽ xử lý việc tìm hoặc tạo storage phù hợp.
+
+Khi tạo PVC, Kubernetes sẽ tìm một PV phù hợp với yêu cầu.
+
+Điều kiện matching bao gồm:
+
+- PV có đủ dung lượng.
+- Access Mode tương thích.
+- StorageClass tương ứng.
+- Volume mode và các điều kiện binding khác tương thích.
+
+Một PVC có thể có các trạng thái:
+
+| Status  | Ý nghĩa                                        |
+| ------- | ---------------------------------------------- |
+| Pending | Chưa tìm được hoặc chưa provision được storage |
+| Bound   | Đã liên kết với một PV                         |
+| Lost    | PV đã bị mất hoặc không còn khả dụng           |
 
 ---
-## Storage Classes
+## StorageClass
 
 **StorageClass (SC)** là một đối tượng trong Kubernetes mô tả **kiểu storage (loại lưu trữ)** mà cluster sẽ cung cấp khi tạo PersistentVolume (PV).
 
-**Dynamic Provisioning**: Khi bạn tạo một **PVC (PersistentVolumeClaim)** mà không chỉ định PV cụ thể, Kubernetes sẽ tìm xem PVC đó yêu cầu StorageClass nào, và **tự động tạo PV mới** theo quy tắc của StorageClass.
+**Static Provisioning:** người quản trị tự tạo PV trước sau đó match PVC với PV vừa tạo. Nghĩa là PV phải tồn tại trước khi tạo PVC
+
+**Dynamic Provisioning**: Khi bạn tạo một **PVC (PersistentVolumeClaim)** mà không chỉ định PV cụ thể, Kubernetes sẽ tìm xem PVC đó yêu cầu StorageClass nào, và **tự động tạo PV mới** theo quy tắc của StorageClass. Nghĩa là phải tạo StorageClass trước.
 
 Không có StorageClass → bạn phải tạo PV thủ công mỗi lần.  
 Có StorageClass → Kubernetes tự tạo PV đúng kích thước theo nhu cầu PVC.
@@ -764,12 +1286,12 @@ Một StorageClass bao gồm các thành phần chính:
 - Reclaim Policy: Định nghĩa: _PVC bị xóa → PV sẽ làm gì?_
 - Volume Binding Mode
 
-Có 2 mode:
+Có 2 mode cho VolumeBindingMode:
 
-| Mode                     | Ý nghĩa                                                                      |
-| ------------------------ | ---------------------------------------------------------------------------- |
-| **Immediate**            | PV được tạo ngay khi PVC được tạo (mặc định cũ)                              |
-| **WaitForFirstConsumer** | PV chỉ tạo khi Pod cần dùng PVC chạy ở node nào → tránh tạo storage sai zone |
+| Mode                     | Ý nghĩa                                       |
+| ------------------------ | --------------------------------------------- |
+| **Immediate**            | Provision và bind PV ngay khi PVC được tạo    |
+| **WaitForFirstConsumer** | Chờ Pod sử dụng PVC rồi mới provision/bind PV |
 
 ---
 # Configuration
@@ -1368,6 +1890,7 @@ kubectl apply -f deployment.yaml
 
 ---
 ### Rollback nếu update lỗi
+
 - **Rollback:**
 
 ```bash
@@ -1427,11 +1950,7 @@ sudo systemctl daemon-reload
 sudo systemctl restart kubelet
 ```
 
-
-
 ---
-# Tasks
-
 ## Lệnh kubectl sau khi tạo cluster
 
 ✔ Kiểm tra cluster sau khi tạo
