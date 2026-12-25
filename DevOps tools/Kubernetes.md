@@ -942,6 +942,8 @@ Ví dụ:
 
 ==> DaemonSet giải quyết bài toán này.
 
+![[Pasted image 20261224162122.png]]
+
 ---
 ## Job
 
@@ -1016,6 +1018,8 @@ Vì Service gán một IP cố định cho 1 nhóm Pod, khi một Pod khác truy
 ---
 ## Ingress
 
+![ingress-diagram](common/Images/ingress.svg)
+
 **Tại sao Kubernetes cần Ingress**
 
 Hãy tưởng tượng bạn đang triển khai một hệ thống microservices với các thành phần:
@@ -1049,8 +1053,6 @@ Thay vì expose từng ứng dụng bằng một LoadBalancer riêng, bạn có 
 
 Đó chính là mục đích của Ingress.
 
-![[Pasted image 20261223163501.png]]
-
 Ingress là một Kubernetes API resource, dùng để khai báo các quy tắc định tuyến HTTP và HTTPS đến các Service trong cluster.
 
 Ingress thường được sử dụng để cấu hình:
@@ -1059,6 +1061,10 @@ Ingress thường được sử dụng để cấu hình:
 - Routing theo URL path.
 - TLS termination.
 - Một số hành vi HTTP routing khác tùy Ingress Controller.
+
+
+![ingress-namebase-diagram](common/Images/ingressFanOut.svg)
+![ingress-fanout-diagram](common/Images/ingressNameBased.svg)
 
 ---
 ## Ingress Controller
@@ -1095,6 +1101,8 @@ Một số Ingress Controller phổ biến: Traefik, Ingress NGINX, HAProxy
 
 ---
 ## EndpointSlice
+
+![[Pasted image 20261224171224.png]]
 
 EndpointSlice là Kubernetes resource lưu danh sách các network endpoints (thường là IP và port của Pod) đang đứng phía sau một Service.
 
@@ -1166,7 +1174,62 @@ Kubernetes hỗ trợ nhiều loại Volume với mục đích khác nhau.
 | projected             | Gộp nhiều nguồn dữ liệu vào một Volume | Token, config, secret      |
 
 ---
+## Projected Volume
+
+Projected Volume là một loại Volume trong Kubernetes cho phép **kết hợp dữ liệu từ nhiều nguồn khác nhau vào cùng một thư mục bên trong Container**.
+
+Các nguồn dữ liệu được hỗ trợ gồm:
+
+1. `Secret`
+2. `ConfigMap`
+3. `DownwardAPI`: metadata của Pod, ví dụ: Pod name, namespace, labels
+4. `ServiceAccountToken`
+
+Ví dụ, một ứng dụng cần:
+
+- File cấu hình `application.yaml` từ ConfigMap.
+- File chứa database password từ Secret.
+- Kubernetes API token từ ServiceAccount.
+- Thông tin Pod như tên Pod, namespace từ DownwardAPI.
+
+Thay vì mount 4 Volume riêng biệt, bạn có thể sử dụng một Projected Volume để đưa tất cả vào cùng một thư mục.
+
+---
+## Ephemeral Volume
+
+Ephemeral Volume là nhóm Volume cung cấp vùng lưu trữ có vòng đời ngắn, thường gắn với Pod thay vì lưu trữ dữ liệu lâu dài độc lập với Pod.
+
+Ví dụ:
+
+- Lưu file tạm trong quá trình xử lý.
+- Cache dữ liệu.
+- Lưu dữ liệu trung gian khi chạy batch job.
+- Chia sẻ file giữa nhiều Container trong cùng Pod.
+
+Khi Pod bị xóa, dữ liệu của các Ephemeral Volume thông thường cũng bị xóa theo.
+
+Kubernetes có một số loại Ephemeral Volume khác nhau.
+
+**Các loại Ephemeral Volume**
+
+**1.** **emptyDir**
+
+- Volume trống được tạo khi Pod được gán vào Node và dùng chung giữa các Container trong Pod.
+- Khi Pod bị xóa khỏi Node, dữ liệu sẽ bị xóa.
+
+**2. Generic Ephemeral Volume**
+
+- Tạo một PVC riêng gắn với vòng đời của Pod, sử dụng StorageClass để cấp phát storage.
+- Phù hợp khi cần block storage hoặc filesystem có tính chất tạm thời.
+
+**3. CSI Ephemeral Volume**
+
+- Cho phép CSI driver cung cấp storage trực tiếp thông qua Pod specification, không cần tạo PVC theo cách thông thường.
+
+---
 ## Persistent Volume
+
+![[Pasted image 20261224165726.png]]
 
 PersistentVolume (PV) là một tài nguyên storage trong Kubernetes cluster, được cung cấp bởi administrator hoặc được tạo động thông qua StorageClass.
 
@@ -1296,6 +1359,8 @@ Có 2 mode cho VolumeBindingMode:
 ---
 # Configuration
 
+![[Pasted image 20261224165919.png]]
+
 ## ConfigMaps
 
 **ConfigMap** là một **đối tượng (resource)** dùng để lưu trữ dữ liệu cấu hình không nhạy cảm (non-sensitive configuration) và tách cấu hình ra khỏi code của container
@@ -1334,13 +1399,18 @@ logging:
 
 - ConfigMap **không nằm trong container image**
 - Kubelet (trên node) sẽ:
-    1. Lấy ConfigMap từ API Server
+    1. Lấy ConfigMap thông qua API Server (cụ thể là **etcd** sẽ lưu trữ ConfigMap)
     2. Inject vào Pod:
         - env
         - hoặc volume (file)
 - Nếu **ConfigMap thay đổi**:
     - **Mount dạng volume** → file được cập nhật (có delay vài giây)
     - **Env var** → **phải restart Pod mới nhận**
+
+**Các cách sử dụng ConfigMap trong Pod:**
+
+**Cách 1:** Inject toàn bộ ConfigMap thành Environment Variables
+**Cách 2:** Mount ConfigMap thành Volume.
 
 ---
 ## Secrets
@@ -1375,7 +1445,7 @@ logging:
 
 ⚠️ Lưu ý quan trọng:
 
-> Secret **KHÔNG tự động mã hóa mạnh**, mà chỉ **base64 encoding**
+> Secret **KHÔNG tự động mã hóa mạnh**, mà chỉ **base64 encoding**, bất kỳ ai có giá trị Base64 đều có thể decode ngược lại.
 
 **🔹Secret lưu dữ liệu dạng key – value (Base64)**. Ví dụ:
 
@@ -1396,37 +1466,14 @@ echo YWRtaW4= | base64 -d
 
 **Các loại Secret trong Kubernetes**
 
-**🔸 1. Opaque (phổ biến nhất)**
-
-Dùng cho:
-- username/password
-- token
-- key tùy ý
-
-```yaml
-type: Opaque
-```
-
-**🔸 2. `kubernetes.io/dockerconfigjson`**
-
-Dùng để pull image từ private registry
-
-```yaml
-type: kubernetes.io/dockerconfigjson
-```
-
-**🔸 3. `kubernetes.io/tls`**
-
-Dùng cho HTTPS (cert + private key)
-
-```yaml
-type: kubernetes.io/tls
-```
-
-**🔸 4. ServiceAccount Token (tự động)**
-
-- Kubernetes tự tạo
-- Pod dùng để gọi API Server
+| Type                                  | Mục đích                                    |
+| ------------------------------------- | ------------------------------------------- |
+| `Opaque`                              | Secret generic, tùy ý key-value             |
+| `kubernetes.io/tls`                   | Lưu TLS certificate và private key          |
+| `kubernetes.io/dockerconfigjson`      | Lưu thông tin xác thực Container Registry   |
+| `kubernetes.io/basic-auth`            | Lưu username và password                    |
+| `kubernetes.io/ssh-auth`              | Lưu SSH private key                         |
+| `kubernetes.io/service-account-token` | Lưu ServiceAccount token theo cơ chế legacy |
 
 **Secret hoạt động thế nào bên trong?**
 
@@ -1438,12 +1485,16 @@ Luồng thực tế:
 4️⃣ **kubelet**:
 - fetch Secret
 - mount hoặc inject vào container  
-    5️⃣ Container sử dụng
-
+5️⃣ Container sử dụng
 
 📌 Nếu Secret thay đổi:
 - **Mount dạng volume** → cập nhật sau vài giây
 - **Env var** → phải restart Pod
+
+**Sử dụng Secret trong Pod**: 
+
+**Cách 1:** Inject toàn bộ Secret thành Environment Variables
+**Cách 2:** Mount Secret thành Volume
 
 **Secret có thực sự an toàn không?**
 
@@ -1454,31 +1505,273 @@ Rủi ro:
 - base64 dễ decode
 - Người có quyền đọc Secret → xem được
 
+**Các cơ chế bảo mật cho Secret nên biết:**
+
+- **RBAC:** kiểm soát ai được phép truy cập Secret.
+- **Encryption at rest**: mã hoá secret khi lưu trong etcd.
+- **External Secrets Management:** Trong môi trường Production, thay vì quản lý toàn bộ credentials trực tiếp trong Kubernetes, nhiều tổ chức sử dụng hệ thống quản lý secrets bên ngoài. Ví dụ: Hashicorpt Vault, ESO, AWS secret manager, ...
+
 ---
 # Access Control - Security
 
 ## Service Account
+
+ServiceAccount (SA) là một loại Identity trong Kubernetes, được thiết kế dành cho các workload chạy bên trong cluster.
+
+Nói đơn giản:
+
+- User Identity: Đại diện cho con người hoặc hệ thống bên ngoài cluster.
+- ServiceAccount Identity: Đại diện cho ứng dụng, Pod hoặc workload bên trong cluster.
+
+Ví dụ:
+
+- Bạn có một Pod chạy ứng dụng Backend. Ứng dụng cần gọi Kubernetes API để lấy danh sách Pod trong một namespace.
+- Kubernetes cần biết Pod nào đang thực hiện request đó.
+- Bạn có thể gán một ServiceAccount cho Pod để xác định danh tính của workload.
+
+Luồng hoạt động:
+
+1. Bạn tạo ServiceAccount.
+2. Gán ServiceAccount vào Pod.
+3. Kubernetes cung cấp token cho workload thông qua cơ chế projected volume (mặc định đối với các Pod sử dụng ServiceAccount thông thường).
+4. Ứng dụng sử dụng token để xác thực khi gọi Kubernetes API
+5. API Server xác định request đến từ ServiceAccount tương ứng.
+6. RBAC quyết định ServiceAccount đó được phép thực hiện hành động nào.
+
+**ServiceAccount Token:**
+
+Khi Pod sử dụng ServiceAccount, Kubernetes có thể cung cấp token thông qua projected volume. Thông thường token được mount tại:
+
+```
+/var/run/secrets/kubernetes.io/serviceaccount/
+├── ca.crt
+├── namespace
+└── token
+```
+
+Ý nghĩa:
+
+| File        | Chức năng                                                 |
+| ----------- | --------------------------------------------------------- |
+| `token`     | Bearer token dùng xác thực với API Server                 |
+| `ca.crt`    | CA certificate để xác minh TLS certificate của API Server |
+| `namespace` | Namespace của Pod                                         |
+
+ Một điểm cần nhớ:
+
+- Token hiện đại thường là bound ServiceAccount token, có thời hạn và được kubelet tự động làm mới khi cần.
+- Kubernetes không còn tự động tạo Secret chứa ServiceAccount token lâu dài cho mỗi ServiceAccount như các phiên bản cũ.
+- Có thể tạo token thủ công bằng `kubectl create token`
+
+---
+## RBAC
+
+**RBAC (Role-Based Access Control) là cơ chế phân quyền dựa trên vai trò (Role) trong Kubernetes.**
+
+RBAC quyết định một Identity được phép thực hiện những hành động nào trên những resource nào.
+
+RBAC có bốn thành phần chính:
+
+1. Role
+2. ClusterRole
+3. RoleBinding
+4. ClusterRoleBinding
+
+---
 ## Role
 
+**Role là Kubernetes API Object dùng để định nghĩa một tập hợp quyền truy cập trên các resource trong một namespace cụ thể.**
+
+Ví dụ:
+
+Bạn có namespace `development` và muốn cấp cho Developer những quyền sau:
+
+- Xem danh sách Pod.
+- Xem chi tiết Pod.
+- Xem logs của Pod.
+- Không được xóa Pod.
+- Không được chỉnh sửa Deployment.
+
+Thay vì cấp toàn quyền, bạn có thể tạo Role chỉ chứa các quyền cần thiết.
+
+---
 ## Cluster Role
+
+**ClusterRole cũng là một Kubernetes API Object dùng để định nghĩa tập hợp quyền truy cập, nhưng phạm vi sử dụng rộng hơn Role.**
+
+Điểm khác biệt quan trọng:
+
+- Role: Định nghĩa quyền trong phạm vi một namespace.
+- ClusterRole: Định nghĩa quyền có thể áp dụng trên phạm vi toàn cluster hoặc các resource không thuộc namespace.
+
+---
 ## RoleBinding
 
+**RoleBinding là Kubernetes API Object dùng để gắn một Role hoặc ClusterRole với một hoặc nhiều Subject trong một namespace cụ thể.**
+
+Subject có thể là:
+
+- User.
+- Group.
+- ServiceAccount
+
+Hãy nhớ:
+
+- Role định nghĩa quyền.
+- RoleBinding cấp những quyền đó cho Identity.
+
+Một Role có thể được gắn cho nhiều Subjet trong cùng 1 RoleBinding.
+Một Subject có thể tham gia vào nhiều Role khác nhau thông qua nhiều RoleBinding khác nhau
+
+---
 ## ClusterRoleBinding
 
-## RBAC
+**ClusterRoleBinding là Kubernetes API Object dùng để gắn ClusterRole với một hoặc nhiều Subject trên phạm vi toàn cluster.**
+
+Khác với RoleBinding, ClusterRoleBinding không thuộc về một namespace cụ thể.
+
+Ví dụ:
+
+Bạn muốn cấp cho ServiceAccount `monitoring-sa` quyền đọc:
+
+- Pods trên tất cả namespace.
+- Nodes.
+- Services.
+- Endpoints.
 
 ---
 # Policies
 
 ## Limit Range
+
+LimitRange là Kubernetes resource cho phép Admin đặt các giới hạn tài nguyên cho từng đối tượng trong một Namespace.
+
+Nó hỗ trợ:
+
+1. Đặt CPU và Memory mặc định nếu Container không khai báo.
+2. Đặt giá trị request và limit tối thiểu.
+3. Đặt giá trị request và limit tối đa.
+4. Kiểm soát tỷ lệ giữa limit và request.
+5. Đặt giới hạn Storage cho PVC.
+
+**Ví dụ thực tế**
+
+Giả sử Namespace `dev` được sử dụng bởi nhiều Developer.
+
+Admin muốn đặt chính sách:
+
+|Thuộc tính|CPU|Memory|
+|---|---|---|
+|Default Request|100m|128Mi|
+|Default Limit|500m|512Mi|
+|Minimum|50m|64Mi|
+|Maximum|1 CPU|1Gi|
+
+Như vậy:
+
+- Nếu Developer không khai báo request/limit, Kubernetes tự thêm giá trị mặc định.
+- Nếu Developer yêu cầu CPU tối đa 2 cores, Pod sẽ bị từ chối.
+- Nếu Developer yêu cầu Memory thấp hơn mức tối thiểu, Pod cũng bị từ chối.
+
+---
 ## Resource Quota
+
+ResourceQuota là Kubernetes resource cho phép Admin giới hạn **tổng mức sử dụng tài nguyên của toàn bộ Namespace**.
+
+Khác với LimitRange, ResourceQuota không quan tâm một Container riêng lẻ dùng bao nhiêu, mà theo dõi tổng lượng tài nguyên được khai báo bởi các resource trong Namespace.
+
+**Ví dụ thực tế**
+
+Giả sử Namespace `dev` được cấp ngân sách:
+
+|Tài nguyên|Tổng hạn mức|
+|---|---|
+|Tổng CPU Request|4 cores|
+|Tổng CPU Limit|8 cores|
+|Tổng Memory Request|8Gi|
+|Tổng Memory Limit|16Gi|
+|Số lượng Pod|20|
+|Số lượng PVC|5|
+
+Có nghĩa là:
+
+- Developer có thể tạo nhiều Pod, miễn tổng tài nguyên không vượt quota.
+- Khi tổng CPU Request của các Pod đạt 4 cores, không thể tạo thêm Pod khiến tổng request vượt 4 cores.
+- Không thể tạo Pod thứ 21 nếu quota `pods` đã đạt 20.
 
 ---
 # Scheduling
 
 ## Assigning Pods to Nodes
 
+Quá trình scheduling diễn ra như thế nào:
+
+1. **Filtering**: Loại bỏ những node không đáp ứng điều kiện của Pod. Ví dụ:
+
+| Điều kiện           | Worker 01 | Worker 02 | Worker 03 |
+| ------------------- | --------- | --------- | --------- |
+| Đủ CPU Request      | No        | Yes       | Yes       |
+| Đủ Memory Request   | Yes       | Yes       | Yes       |
+| Đúng Node Selector  | Yes       | Yes       | No        |
+| Không bị Taint chặn | Yes       | Yes       | Yes       |
+| Kết quả             | Loại      | Giữ lại   | Loại      |
+
+2. **Scoring:** 
+
+Sau khi lọc, scheduler đánh giá các Node còn lại dựa trên những scoring plugins và trọng số được cấu hình.
+
+Ví dụ:
+
+- Node nào còn nhiều tài nguyên hơn
+- Pod có nên được phân bố đều giữa các Node không?
+- Pod có nên chạy gần các Pod liên quan không?
+
+Scheduler chọn Node có điểm số cao nhất theo kết quả scoring.
+
+Lưu ý: Kubernetes không mặc định luôn chọn Node có nhiều CPU hoặc RAM trống nhất. Quyết định phụ thuộc vào các plugin, cấu hình scheduler và những ràng buộc của Pod.
+
+**Những cách kiểm soát Pod được chạy trên Node nào?**
+
+Có một số cơ chế thường gặp:
+
+| Cơ chế             | Chức năng                                    |
+| ------------------ | -------------------------------------------- |
+| `nodeName`         | Gán trực tiếp Pod vào một Node cụ thể        |
+| `nodeSelector`     | Chọn Node theo Label                         |
+| Node Affinity      | Định nghĩa điều kiện chọn Node linh hoạt hơn |
+| Pod Affinity       | Ưu tiên hoặc yêu cầu chạy gần Pod khác       |
+| Pod Anti-Affinity  | Ưu tiên hoặc yêu cầu tránh chạy gần Pod khác |
+| Taint & Toleration | Hạn chế Pod được phép chạy trên Node         |
+
+---
 ## Taints and Tolerations 
+
+Taint là cơ chế đánh dấu một Node để **ngăn những Pod không có Toleration tương ứng được schedule vào Node đó**.
+
+Cấu trúc Taint:
+
+```
+key=vaule:effect
+```
+
+**Quan trọng:** Taint không tự động đẩy các Pod đang chạy ra khỏi Node. Nó chủ yếu ảnh hưởng đến việc scheduling mới, tùy theo effect.
+
+Toleration là cấu hình được khai báo trong PodSpec, cho phép Pod **chấp nhận một hoặc nhiều Taint nhất định** trên Node.
+
+**Nhưng có một điểm rất quan trọng: Toleration chỉ cho phép Pod chạy trên Node có Taint tương ứng, không bắt buộc Pod phải chạy ở Node đó.**
+
+Nếu các Node khác cũng phù hợp, scheduler vẫn có thể chọn Node khác.
+
+| Operator | Ý nghĩa                                   | Ví dụ                                  |
+| -------- | ----------------------------------------- | -------------------------------------- |
+| `Equal`  | Key và value phải khớp                    | `dedicated=gpu`                        |
+| `Exists` | Chỉ cần key tồn tại, không cần khớp value | Bất kỳ giá trị nào của key `dedicated` |
+
+| Effect             | Pod mới                               | Pod đang chạy            |
+| ------------------ | ------------------------------------- | ------------------------ |
+| `NoSchedule`       | Không cho schedule nếu không tolerate | Không bị ảnh hưởng       |
+| `PreferNoSchedule` | Cố gắng tránh schedule                | Không bị ảnh hưởng       |
+| `NoExecute`        | Không cho schedule nếu không tolerate | Evict nếu không tolerate |
 
 ---
 # Basic Tutorials
