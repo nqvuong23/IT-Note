@@ -1031,11 +1031,8 @@ git status
 - Git sẽ phân vùng bằng:
 
 ```js
-<<<<<<< HEAD
 ... nội dung của bạn ...
-=======
 ... nội dung bên nhánh kia ...
->>>>>>> feature/login
 ```
 
 **Bước 3:** Giải quyết xung đột bằng tay
