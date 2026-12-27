@@ -57,7 +57,7 @@
 |Thành phần|Mô tả|Vai trò chính|
 |---|---|---|
 |**Docker Engine**|Hệ sinh thái đầy đủ của Docker (CLI, daemon, API, build, runtime, networking, volumes...)|Dành cho developer, dùng để _build_, _chạy_ container cục bộ|
-|**containerd**|Là **runtime cấp thấp** (low-level) mà Docker Engine dùng để thực sự chạy container|Thực thi container (pull image, start, stop) theo chuẩn OCI|
+|**containerd**|Là **high-level runtime** mà Docker Engine dùng để quản lý container; containerd gọi **runc** (low-level runtime) để thực sự tạo container|Thực thi container (pull image, start, stop) theo chuẩn OCI|
 
 **Vì sao Kubernetes “bỏ Docker” làm runtime mặc định?**
 Trước Kubernetes 1.20, kubelet dùng **Docker Engine** để chạy container.  
@@ -172,7 +172,7 @@ Mỗi node được điều khiển bởi **Control Plane** (thông qua API Serv
 - Các runtime phổ biến:
     - **containerd** (mặc định hiện nay)
     - **CRI-O**
-    - **Docker Engine**
+    - **Docker Engine** (cần cài thêm `cri-dockerd`)
     - ...
 
 ---
@@ -215,7 +215,7 @@ kubectl get nodes
 **Kubernetes API Resource (Object) là gì?**
 
 - Trong Kubernetes, gần như mọi đối tượng bạn quản lý đều được biểu diễn dưới dạng **API Object (Resource)**.
-- Cấu trúc Kubernetes API Object: đều có 4 thành phần quan trọng
+- Cấu trúc Kubernetes API Object: thường gồm 5 thành phần quan trọng (một số object như ConfigMap, Secret, Role không có `spec`/`status`)
 
 | Thành phần | Ý nghĩa                                |
 | ---------- | -------------------------------------- |
@@ -811,9 +811,9 @@ Khi Pod được tạo, nó sẽ **chuyển qua nhiều giai đoạn (Phase)**, 
 | Phase         | Mô tả chi tiết                                                                                         |
 | ------------- | ------------------------------------------------------------------------------------------------------ |
 | **Pending**   | Pod đã được tạo nhưng **chưa chạy** container nào (đang chờ được lên lịch hoặc pull image).            |
-| **Running**   | Container trong Pod **đã được tạo ít nhất một cái** và **đang chạy hoặc khởi động**.                   |
+| **Running**   | Pod đã được gán vào Node, **tất cả container đã được tạo** và **ít nhất một container đang chạy, khởi động hoặc restart**.                   |
 | **Succeeded** | Tất cả containers trong Pod **đã hoàn thành thành công** (exit code 0) và **không khởi động lại** nữa. |
-| **Failed**    | Một container **kết thúc không thành công** (exit code ≠ 0), hoặc bị kill bởi hệ thống.                |
+| **Failed**    | **Tất cả container đã dừng** và **ít nhất một container kết thúc không thành công** (exit code ≠ 0 hoặc bị kill bởi hệ thống).                |
 | **Unknown**   | Trạng thái không xác định (thường do Node không phản hồi hoặc lỗi network).                            |
 
 **Mối quan hệ giữa Node và Pod**
@@ -1063,8 +1063,8 @@ Ingress thường được sử dụng để cấu hình:
 - Một số hành vi HTTP routing khác tùy Ingress Controller.
 
 
-![ingress-namebase-diagram](common/Images/ingressFanOut.svg)
-![ingress-fanout-diagram](common/Images/ingressNameBased.svg)
+![ingress-fanout-diagram](common/Images/ingressFanOut.svg)
+![ingress-namebase-diagram](common/Images/ingressNameBased.svg)
 
 ---
 ## Ingress Controller
@@ -1098,6 +1098,16 @@ Ingress Controller là một ứng dụng chạy trong Kubernetes, có nhiệm v
 | Được lưu trong Kubernetes API | Thường chạy dưới dạng Deployment/DaemonSet + Service |
 
 Một số Ingress Controller phổ biến: Traefik, Ingress NGINX, HAProxy
+
+Lưu ý: Dự án cộng đồng **Ingress NGINX** (`kubernetes/ingress-nginx`) đã ngừng bảo trì từ tháng 3/2026. Với hệ thống mới nên dùng Gateway API hoặc Ingress Controller khác.
+
+---
+## IngressClass
+
+---
+## Gateway API
+
+GatewayClass, Gateway, HTTPRoute
 
 ---
 ## EndpointSlice
@@ -1334,7 +1344,7 @@ StorageClass giúp:
     - GlusterFS
     - AWS EBS
     - GCE PD
-    - MinIO / Longhorn / OpenEBS
+    - Longhorn / OpenEBS
 3. Quy định các thuộc tính của storage:
     - tốc độ đọc ghi
     - loại disk
@@ -1356,6 +1366,8 @@ Có 2 mode cho VolumeBindingMode:
 | **Immediate**            | Provision và bind PV ngay khi PVC được tạo    |
 | **WaitForFirstConsumer** | Chờ Pod sử dụng PVC rồi mới provision/bind PV |
 
+---
+## VolumeSnapshot
 ---
 # Configuration
 
@@ -1700,6 +1712,9 @@ Có nghĩa là:
 - Không thể tạo Pod thứ 21 nếu quota `pods` đã đạt 20.
 
 ---
+## PriorityClass
+
+---
 # Scheduling
 
 ## Assigning Pods to Nodes
@@ -1751,10 +1766,10 @@ Taint là cơ chế đánh dấu một Node để **ngăn những Pod không có
 Cấu trúc Taint:
 
 ```
-key=vaule:effect
+key=value:effect
 ```
 
-**Quan trọng:** Taint không tự động đẩy các Pod đang chạy ra khỏi Node. Nó chủ yếu ảnh hưởng đến việc scheduling mới, tùy theo effect.
+**Quan trọng:** Taint với effect `NoSchedule` và `PreferNoSchedule` chỉ ảnh hưởng đến việc scheduling mới, không đẩy các Pod đang chạy ra khỏi Node. Riêng `NoExecute` sẽ evict các Pod đang chạy nếu không có Toleration tương ứng.
 
 Toleration là cấu hình được khai báo trong PodSpec, cho phép Pod **chấp nhận một hoặc nhiều Taint nhất định** trên Node.
 
@@ -2088,15 +2103,15 @@ kubectl get svc -o wide
 kubectl describe svc my-app-service
 ```
 
-3. **Kiểm tra Endpoints**
+3. **Kiểm tra EndpointSlice** (Endpoints API đã deprecated từ v1.33)
 
 ```bash
-kubectl get endpoints
-kubectl get ep
-kubectl describe endpoints my-app-service
+kubectl get endpointslices
+kubectl get endpointslices -l kubernetes.io/service-name=my-app-service
+kubectl describe endpointslices -l kubernetes.io/service-name=my-app-service
 ```
 
-- Service load-balance đến Pod thông qua **Endpoints**.
+- Service load-balance đến Pod thông qua **EndpointSlice**.
 - Nếu endpoints **trống**, service sẽ không gửi traffic được  
 → 90% lỗi là do **label selector không khớp**.
 
@@ -2249,7 +2264,7 @@ sudo systemctl restart kubelet
 ✔ Kiểm tra cluster sau khi tạo
 ```bash
 kubectl cluster-info
-kubectl version --short
+kubectl version
 kubectl get nodes
 kubectl get pods -A
 ```
@@ -2257,7 +2272,7 @@ kubectl get pods -A
 | Lệnh                      | Mục đích                         | Ghi chú                                            |
 | ------------------------- | -------------------------------- | -------------------------------------------------- |
 | `kubectl cluster-info`    | Xem thông tin API Server, DNS    | Kiểm tra xem cluster đã hoạt động chưa             |
-| `kubectl version --short` | Xem version client & server      | Dùng để kiểm tra compatibility                     |
+| `kubectl version`         | Xem version client & server      | Dùng để kiểm tra compatibility                     |
 | `kubectl get nodes`       | Xem danh sách nodes              | Trạng thái phải là _Ready_                         |
 | `kubectl get pods -A`     | Liệt kê tất cả pod trong cluster | Kiểm tra pod system: kube-dns, coredns, kube-proxy |
 
@@ -2654,3 +2669,36 @@ HPA scale Deployment theo số replica cần thiết
 |Scale theo custom metric phức tạp (Prometheus query)|**KEDA** (dễ hơn nhiều so với tự viết Metrics Adapter cho HPA)|
 
 **Tóm lại:** KEDA không thay thế HPA mà **mở rộng** khả năng của HPA — bạn vẫn dùng HPA ở tầng dưới, nhưng KEDA cho phép nguồn dữ liệu scale đa dạng hơn rất nhiều, đặc biệt mạnh cho kiến trúc event-driven (xử lý queue, message).
+
+---
+# Tìm hiểu thêm
+
+PodDisruptionBudget
+
+CustomResourceDefinition
+
+ValidatingWebhookConfiguration, MutatingWebhookConfiguration, ValidatingAdmissionPolicy
+
+**Biết thêm:** Lease (mới nhắc gián tiếp qua `kube-node-lease`), RuntimeClass, CertificateSigningRequest, CSIDriver/CSINode, APIService, ResourceClaim/DeviceClass (cấp phát GPU).
+
+2. Chủ đề còn thiếu
+
+**Ưu tiên cao**
+
+- **Probes**: liveness, readiness, startup. Phần Self-Healing cũng chưa nhắc tới.
+- **Requests/limits và QoS class**: file có LimitRange và ResourceQuota nhưng chưa giải thích khái niệm gốc, gồm cả OOMKilled và CPU throttling.
+- **Init container, sidecar, `restartPolicy`, graceful shutdown** (`preStop`, `terminationGracePeriodSeconds`).
+- **Bảo mật Pod**: `securityContext`, Pod Security Standards/Admission.
+- **DNS và Headless Service**: dạng `svc.namespace.svc.cluster.local`. StatefulSet cần Headless Service để có DNS ổn định cho từng Pod.
+- **Troubleshooting**: CrashLoopBackOff, ImagePullBackOff, Pending, `kubectl logs --previous`, `kubectl debug`, `kubectl top`.
+- **Vận hành cluster**: cordon/drain, backup/restore etcd, `kubeadm upgrade`, control plane HA.
+
+3. Mục đã có nhưng trống hoặc sơ sài
+
+- **Chỉ có tiêu đề** (dòng 2576 đến 2591): Security, Stateless Application, Stateful Application, Cluster Management, Services.
+- **Thiếu YAML mẫu**: StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, NetworkPolicy, PV/PVC/StorageClass, RBAC, LimitRange, ResourceQuota, affinity, HPA, KEDA.
+- **CronJob**: thiếu cú pháp `schedule`, `concurrencyPolicy`, `startingDeadlineSeconds`.
+- **RBAC**: thiếu `apiGroups`, `resources`, `verbs` và lệnh `kubectl auth can-i`.
+- **NetworkPolicy**: thiếu lưu ý là CNI phải hỗ trợ thì mới có tác dụng (Flannel thuần thì không).
+- **Finalizers**: chỉ có một câu, nên thêm lỗi object kẹt ở `Terminating`.
+- **Tutorial kubeadm**: thiếu bước cài `kubeadm`, `kubelet`, `kubectl`.
