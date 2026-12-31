@@ -23,7 +23,7 @@
 
 **So sánh nhanh — Kubernetes vs Docker Compose vs VM truyền thống**
 
-![Deployment evolution](common/Images/Container_Evolution.svg)
+![Deployment evolution](Images/Container_Evolution.svg)
 
 - **VM truyền thống**: VM nặng hơn, khởi tạo chậm, mỗi VM chứa cả OS. Thích hợp cho chạy workloads cô lập, legacy apps.
     
@@ -987,6 +987,8 @@ Ví dụ:
 
 ![[Pasted image 20260317160349.png]]
 
+![[Pasted image 20260317160359.png]]
+
 **Vấn đề:**
 Khi chạy ứng dụng trong K8s:
 
@@ -1006,19 +1008,34 @@ Vì Service gán một IP cố định cho 1 nhóm Pod, khi một Pod khác truy
 
 **Các loại Service trong Kubernetes**
 
-| Loại                     | Mục đích                      | Mô tả                                                                                                                                |
-| ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **ClusterIP (mặc định)** | Truy cập nội bộ               | Chỉ cho phép các Pod trong cùng cluster truy cập (thường dùng để kết nối giữa các microservice).                                     |
-| **NodePort**             | Truy cập từ bên ngoài cluster | Mở một port trên mỗi node để người ngoài cluster có thể truy cập vào Service.                                                        |
-| **LoadBalancer**         | Truy cập từ Internet          | Dùng khi triển khai trên cloud (AWS, GCP, Azure). Cho phép expose Service ra bên ngoài cluster thông qua một external load balancer. |
-| **ExternalName**         | Chuyển hướng DNS              | Trỏ Service đến một tên miền bên ngoài (không có Pod nào trong cluster).                                                             |
+| Loại                     | Mục đích                      | Mô tả                                                                                                                                                                                 |
+| ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **ClusterIP (mặc định)** | Truy cập nội bộ               | Chỉ cho phép các Pod trong cùng cluster truy cập (thường dùng để kết nối giữa các microservice).                                                                                      |
+| **NodePort**             | Truy cập từ bên ngoài cluster | Mở một port trên tất cả các node, người ngoài cluster có thể truy cập vào Service thông qua bất kỳ Node IP nào --> vậy nên 1 port được chọn trên toàn bộ Node chỉ dành cho 1 Service. |
+| **LoadBalancer**         | Truy cập từ Internet          | Thường dùng khi triển khai trên cloud (AWS, GCP, Azure). Cho phép expose Service ra bên ngoài cluster thông qua một external load balancer.                                           |
+| **ExternalName**         | Chuyển hướng DNS              | Trỏ Service đến một tên miền bên ngoài (không có Pod nào trong cluster).                                                                                                              |
 
-![[Pasted image 20260317160359.png]]
+Sự khác biệt giữa LoadBalancer và NodePort:
+- Với NodePort: đường vào Service có thể thông qua nhiều Node IP khác nhau
+- Với LoadBalancer: đường vào Service chỉ có duy nhất một IP của external LoadBalancer. Các Node IP phía sau là các backend của loadbalancer
+
+```ad-note
+Khi nói `Node IP` nghĩa là IP của node worker của k8s
+
+```
+
+Ví dụ NodePort:
+
+![[Pasted image 20261228144954.png]]
+
+Ví dụ LoadBalancer:
+
+![[Pasted image 20261228145449.png]]
 
 ---
 ## Ingress
 
-![ingress-diagram](common/Images/ingress.svg)
+![ingress-diagram](Images/ingress.svg)
 
 **Tại sao Kubernetes cần Ingress**
 
@@ -1039,6 +1056,7 @@ Có thể sử dụng Service type `NodePort` hoặc `LoadBalancer`, nhưng nế
 - Nhiều địa chỉ IP hoặc hostname bên ngoài.
 - Khó quản lý TLS certificate tập trung.
 - Khó quản lý routing theo hostname và URL path.
+- Tốn chi phí nếu sử dụng cloud Load Balancer.
 
 Ví dụ, bạn muốn triển khai các domain:
 
@@ -1051,7 +1069,13 @@ Ví dụ, bạn muốn triển khai các domain:
 
 Thay vì expose từng ứng dụng bằng một LoadBalancer riêng, bạn có thể sử dụng một điểm tiếp nhận traffic HTTP/HTTPS và định tuyến đến các Service tương ứng.
 
-Đó chính là mục đích của Ingress.
+==> Đó chính là mục đích của Ingress Controller.
+
+Thay vì expose từng ứng dụng bằng `LoadBalancer`, bạn chỉ expose **Ingress Controller** bằng một Service `type: LoadBalancer`. Các ứng dụng còn lại chỉ cần dùng ClusterIP.
+
+==> toàn bộ k8s cluster chỉ có Service của Ingress Controller là `type: LoadBalancer` 
+
+Các ứng dụng còn lại sử dụng Service `ClusterIP` và được Ingress Controller định tuyến theo hostname hoặc URL path.
 
 Ingress là một Kubernetes API resource, dùng để khai báo các quy tắc định tuyến HTTP và HTTPS đến các Service trong cluster.
 
@@ -1063,8 +1087,8 @@ Ingress thường được sử dụng để cấu hình:
 - Một số hành vi HTTP routing khác tùy Ingress Controller.
 
 
-![ingress-fanout-diagram](common/Images/ingressFanOut.svg)
-![ingress-namebase-diagram](common/Images/ingressNameBased.svg)
+![ingress-fanout-diagram](Images/ingressFanOut.svg)
+![ingress-namebase-diagram](Images/ingressNameBased.svg)
 
 ---
 ## Ingress Controller

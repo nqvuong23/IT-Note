@@ -29,3 +29,6 @@
 3. Ôn coding DSA, Javascript, Python
 4. Product mindeset
 5. Tìm hiểu về công ty
+
+
+azure identity
